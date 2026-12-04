@@ -71,7 +71,7 @@ class ParallaxClient:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.base_url = validate_base_url(base_url)
-        self.audience = base_url
+        self.audience = self.base_url
         self._token_provider = token_provider
         self._transport = transport
         self._sleep = sleep
@@ -110,7 +110,7 @@ class ParallaxClient:
                         method,
                         self.base_url + path,
                         json=body,
-                        headers={"Authorization": "Bearer " + token, "X-Parallax-User": user},
+                        headers={"Authorization": "Bearer " + token, "X-Parallax-User": user[:200]},
                     )
                 except httpx.TransportError:
                     if attempt + 1 < attempts:
@@ -162,6 +162,15 @@ class ParallaxClient:
         if order.id != order_id:
             raise ClientError("Parallax returned a different work order.")
         return order
+
+    def evidence_url(self, order_id: str, kind: str, user: str = FALLBACK_USER) -> str:
+        if kind not in {"completion_photo", "part_tag"}:
+            raise ValueError("Unknown evidence kind.")
+        path = "/api/agent/orders/" + quote(valid_id(order_id), safe="") + "/evidence/" + kind
+        data = self._request("GET", path, user)
+        if not isinstance(data, dict) or not isinstance(data.get("url"), str) or not data["url"]:
+            raise ClientError("Parallax returned an invalid evidence URL.")
+        return data["url"]
 
     def command(
         self,

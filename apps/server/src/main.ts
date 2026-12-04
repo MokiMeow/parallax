@@ -6,21 +6,23 @@ import { configureCommands } from './commands.js';
 import { readConfig } from './config.js';
 import { FirestoreRepo, MemoryRepo, type Repo } from './repo.js';
 import { verifySession } from './auth.js';
-import { CloudEvidenceStore, MemoryEvidenceStore } from './evidence.js';
+import { CloudEvidenceStore, FirestoreEvidenceIndex, MemoryEvidenceIndex, MemoryEvidenceStore, type EvidenceIndex } from './evidence.js';
 import { attachLiveRelay, readLiveConfig } from './live/relay.js';
 
 async function main(): Promise<void> {
   const config = readConfig();
   let repo: Repo;
+  let index: EvidenceIndex = new MemoryEvidenceIndex();
   if (config.repo === 'firestore') {
     const firestore = new Firestore({ projectId: config.project, ignoreUndefinedProperties: true });
+    index = new FirestoreEvidenceIndex(firestore);
     const persistent = new FirestoreRepo(firestore);
     await persistent.initialize(new Date().toISOString());
     repo = persistent;
   } else repo = new MemoryRepo(createSeed(new Date().toISOString()));
   const log = (line: Record<string, string | number | boolean>) => { process.stdout.write(`${JSON.stringify(line)}\n`); };
-  const execute = configureCommands(repo, log);
-  const evidence = config.evidenceBucket ? new CloudEvidenceStore(config.evidenceBucket) : new MemoryEvidenceStore();
+  const evidence = config.evidenceBucket ? new CloudEvidenceStore(config.evidenceBucket, undefined, index) : new MemoryEvidenceStore(index);
+  const execute = configureCommands(repo, log, evidence);
   const app = await createApp({ config, repo, bus: orderBus, execute, evidence });
   const live = readLiveConfig();
   attachLiveRelay(app.server, { repo, bus: orderBus, execute, evidence, config: live, log, verify: token => verifySession(token, config, Date.now()) });

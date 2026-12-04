@@ -24,6 +24,34 @@ function harness(id = 'WO-1042') {
 }
 function freeze(value: unknown): void { if (value && typeof value === 'object') { Object.freeze(value); Object.values(value).forEach(freeze); } }
 
+describe('W3 review regressions', () => {
+  it('same expected asset is a DUPLICATE preserving revision and all operational state', () => {
+    const h = harness(); h.reserve(); h.evidence(); const before = structuredClone(h.state);
+    expect(h.step('change_expected_asset', { asset: 'B-12', reason: 'same asset' }, 'supervisor')).toMatchObject({ ok: true, code: 'DUPLICATE' });
+    expect(h.state).toEqual({ ...before, order: { ...before.order, audit: h.state.order.audit } });
+    expect(h.state.order.audit).toHaveLength(before.order.audit.length + 1);
+  });
+  it('closed approval returns the same receipt with a stale revision and never consumes twice', () => {
+    const h = harness(); h.reserve(); h.evidence(); h.step('submit_for_review');
+    const first = h.step('approve_closure', {}, 'supervisor'); const before = structuredClone(h.state);
+    expect(h.step('approve_closure', {}, 'supervisor', 1)).toMatchObject({ ok: true, code: 'DUPLICATE', receiptId: first.receiptId });
+    expect(h.state).toEqual({ ...before, order: { ...before.order, audit: h.state.order.audit } });
+    expect(h.step('approve_closure', {}, 'field', 1).ok).toBe(false);
+  });
+  it.each(['hold-first', 'exception-first'] as const)('worker hold reasons merge and resume is role scoped: %s', sequence => {
+    const h = harness();
+    const hold = () => h.step('hold', { reason: 'Stop for inspection' });
+    const exception = () => h.step('record_progress', { kind: 'exception', text: 'Seal is leaking' });
+    if (sequence === 'hold-first') { hold(); exception(); } else { exception(); hold(); }
+    h.step('hold', { reason: 'Checker needs a second look' }, 'checker');
+    const holds = h.state.order.holds.filter(v => v.code === 'WORKER_HOLD'); expect(holds).toHaveLength(2);
+    expect(holds.find(v => v.role === 'field')?.message).toBe(sequence === 'hold-first' ? 'Stop for inspection; Seal is leaking' : 'Seal is leaking; Stop for inspection');
+    h.step('resume');
+    expect(h.state.order.holds.filter(v => v.code === 'WORKER_HOLD')).toMatchObject([{ role: 'checker', message: 'Checker needs a second look' }]);
+    h.step('resume', {}, 'checker'); expect(h.state.order.holds).toEqual([]);
+  });
+});
+
 describe('contract checks and Python ports', () => {
   // Python: test_wrong_asset_holds
   it('ASSET_MISMATCH: wrong asset blocks confirmation and raises observation hold', () => {

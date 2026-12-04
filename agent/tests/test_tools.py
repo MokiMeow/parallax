@@ -11,6 +11,18 @@ from parallax_supervisor.models import HoldCode
 from parallax_supervisor.tools import PENDING_KEY, evidence_checklist
 
 
+def test_get_job_resolves_both_evidence_urls_with_authenticated_agent_routes(api, make_context):
+    result = api.tools.get_job("WO-1042", make_context())
+    assert result["evidence"]["completionPhoto"]["url"] == "https://signed.invalid/completion_photo"
+    assert result["evidence"]["partTag"]["url"] == "https://signed.invalid/part_tag"
+    assert [call.url.path for call in api.calls] == [
+        "/api/agent/orders/WO-1042",
+        "/api/agent/orders/WO-1042/evidence/completion_photo",
+        "/api/agent/orders/WO-1042/evidence/part_tag",
+    ]
+    assert all(call.headers["X-Parallax-User"] == "test-supervisor" for call in api.calls)
+
+
 def preview(api, make_context, command="approve_closure", **kwargs):
     context = make_context()
     if command == "approve_closure":

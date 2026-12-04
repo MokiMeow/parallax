@@ -145,7 +145,7 @@ def test_fallback_identity_when_context_is_absent(api):
     assert api.calls[0].headers["X-Parallax-User"] == "gemini-enterprise-supervisor"
 
 
-def test_token_audience_is_the_exact_configured_service_url_even_with_trailing_slash():
+def test_token_audience_is_normalized_service_url_without_trailing_slash():
     seen = []
     api = ParallaxClient(
         "https://parallax.invalid/",
@@ -153,7 +153,14 @@ def test_token_audience_is_the_exact_configured_service_url_even_with_trailing_s
         transport=httpx.MockTransport(lambda request: httpx.Response(200, json=[])),
     )
     api.list_orders()
-    assert seen == ["https://parallax.invalid/"]
+    assert seen == ["https://parallax.invalid"]
+
+
+def test_forwarded_user_is_truncated_to_200_characters_for_get_and_post(api):
+    user = "u" * 240
+    api.client.get_order("WO-1042", user)
+    api.client.command("WO-1042", "return_job", {"reason": "Recheck"}, 7, "key", user)
+    assert all(call.headers["X-Parallax-User"] == "u" * 200 for call in api.calls)
 
 
 def test_invalid_order_summaries_are_rejected():

@@ -170,3 +170,15 @@ short state update into every other open Live session so Gemini can tell its wor
 Per order and overall: time from first observation to both confirmations; holds by code; holds cleared with no change to the
 expected asset (counted as false holds when both original observations already matched); wrong-spare blocks; readback mismatches;
 returned jobs; tool-call latency p50/p95 (from audit `timing.latencyMs`); commands by channel (live/web/enterprise).
+
+## W3 review clarifications
+
+- The server command executor checks `attach_evidence` provenance for web and Live calls. A URI must belong to an upload for that order. Unknown or cross-order evidence returns `ok:false`, code `EVIDENCE_UNKNOWN`, and changes only the audit. The rejection and its idempotency result commit together. Pure core rules do not perform storage checks.
+- Every stored image has an evidence index record `{orderId, uri, id, createdAt}`. Memory uses a map; `REPO=firestore` stores records in the `evidence` collection. Cloud uploads save the object before recording provenance and returning a URL. An index failure cannot authorize attachment.
+- `GET /api/agent/orders/:id/evidence/:kind`, with `kind` equal to `completion_photo` or `part_tag`, requires the same agent authentication and returns `{url}`. Missing attachments or unrecognized provenance return 404. Cloud URLs expire 15 minutes after the request; memory URLs point to `/api/evidence/<id>`. Responses use `Cache-Control: no-store`.
+- Agent `get_job` includes a view URL for each attached image, resolving missing URLs through these authenticated routes. Existing server-provided view URLs are preserved. ID-token audience is the normalized service origin without a trailing slash. Forwarded supervisor identity is limited to 200 characters by both agent and server.
+- Session rate limiting uses the forwarded client IP behind the trusted Cloud Run proxy.
+- Changing the expected asset to its current value is an audited `DUPLICATE` with no revision or operational state change. Supervisor approval of a closed order returns its original receipt even with a stale revision. Role authorization still applies.
+- One `WORKER_HOLD` per role preserves successive reasons in arrival order, separated by `; `. Exception notes and explicit holds use the same merge rule. `resume` clears only that role's worker hold.
+- Firestore command transactions read individual inventory documents for the approved SKU, reservation SKU and argument SKU. Asset correction also reads the target asset's approved kit from the fixed catalogue. Unknown path-like SKU arguments never become document paths. Inventory in a command execution or stream event contains those selected documents; `GET /api/inventory` remains the full inventory snapshot.
+- Firestore idempotency documents contain only `{result, revision, orderId, createdAt}`. Replay returns the stored result with a freshly read current order and performs no writes or extra audit event. All transaction reads precede writes, including on retries.

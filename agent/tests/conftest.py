@@ -146,6 +146,11 @@ def api(job):
             if self.transport_error:
                 raise self.transport_error
             if request.method == "GET":
+                if "/evidence/" in request.url.path:
+                    return httpx.Response(
+                        self.status,
+                        json={"url": "https://signed.invalid/" + request.url.path.split("/")[-1]},
+                    )
                 if request.url.path == "/api/agent/orders":
                     return httpx.Response(
                         self.status,
