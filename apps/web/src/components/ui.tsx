@@ -87,24 +87,30 @@ export function Convergence({ o, compact }: { o: WorkOrder; compact?: boolean })
   const f = o.observations.field?.asset; const c = o.observations.checker?.asset; const e = o.expectedAsset;
   const fOk = f === e; const cOk = c === e;
   const fConf = o.confirmations.field === o.revision; const cConf = o.confirmations.checker === o.revision;
-  const W = 440; const H = compact ? 150 : 190; const midY = H / 2;
-  const target = (ok: boolean | undefined, side: -1 | 1) => (ok ? midY : midY + side * (H * 0.36));
+  const W = 300; const H = compact ? 150 : 190; const midY = H / 2; const top = H * 0.2; const bot = H * 0.8;
+  const target = (ok: boolean | undefined, y0: number) => (ok ? midY : y0 + (midY - y0) * 0.25);
   const col = (obs: string | undefined, ok: boolean, conf: boolean) => (!obs ? '#d9dce1' : ok ? (conf ? '#17a05d' : '#6b7280') : '#e5484d');
-  const lane = (y0: number, y1: number) => `M 0 ${y0} C 130 ${y0}, 200 ${y1}, 330 ${y1}`;
+  const end = W - 6;
+  const lane = (y0: number, y1: number) => `M 0 ${y0} C ${W * 0.45} ${y0}, ${W * 0.55} ${y1}, ${end} ${y1}`;
+  const both = fOk && cOk;
   return (
-    <div style={{ position: 'relative' }}>
-      <svg className="conv" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H, marginLeft: 150, width: 'calc(100% - 150px)' }} role="img" aria-label={`Field sees ${f ?? 'nothing'}, checker sees ${c ?? 'nothing'}, order expects ${e}`}>
-        <path className="lane" vectorEffect="non-scaling-stroke" d={lane(midY - H * 0.32, target(f ? fOk : undefined, -1))} stroke={col(f, fOk, fConf)} strokeDasharray={f ? undefined : '4 5'} />
-        <path className="lane" vectorEffect="non-scaling-stroke" d={lane(midY + H * 0.32, target(c ? cOk : undefined, 1))} stroke={col(c, cOk, cConf)} strokeDasharray={c ? undefined : '4 5'} />
-        {f ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(midY - H * 0.32, target(fOk, -1))} stroke="#fff" opacity={0.9} /> : null}
-        {c ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(midY + H * 0.32, target(cOk, 1))} stroke="#fff" opacity={0.9} /> : null}
-        <ellipse cx={330} cy={midY} rx={(fOk && cOk ? 7 : 5) * 0.55} ry={fOk && cOk ? 7 : 5} fill={fOk && cOk ? (fConf && cConf ? '#17a05d' : '#0e1116') : '#d9dce1'} />
+    <div className="conv-grid" style={{ height: H }} role="img" aria-label={`Field sees ${f ?? 'nothing'}, checker sees ${c ?? 'nothing'}, order expects ${e}`}>
+      <div className="conv-readers">
+        <div style={{ top: `calc(${(top / H) * 100}% - 15px)` }}><Lens who="Field" id={f} ok={fOk} conf={fConf} /></div>
+        <div style={{ top: `calc(${(bot / H) * 100}% - 15px)` }}><Lens who="Checker" id={c} ok={cOk} conf={cConf} /></div>
+      </div>
+      <svg className="conv" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H, width: '100%', minWidth: 0 }}>
+        <path className="lane" vectorEffect="non-scaling-stroke" d={lane(top, target(f ? fOk : undefined, top))} stroke={col(f, fOk, fConf)} strokeDasharray={f ? undefined : '4 5'} />
+        <path className="lane" vectorEffect="non-scaling-stroke" d={lane(bot, target(c ? cOk : undefined, bot))} stroke={col(c, cOk, cConf)} strokeDasharray={c ? undefined : '4 5'} />
+        {f ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(top, target(fOk, top))} stroke="#fff" opacity={0.9} /> : null}
+        {c ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(bot, target(cOk, bot))} stroke="#fff" opacity={0.9} /> : null}
       </svg>
-      <div style={{ position: 'absolute', left: 0, top: `calc(${((midY - H * 0.32) / H) * 100}% - 15px)` }} className="row"><Lens who="Field" id={f} ok={fOk} conf={fConf} /></div>
-      <div style={{ position: 'absolute', left: 0, top: `calc(${((midY + H * 0.32) / H) * 100}% - 15px)` }} className="row"><Lens who="Checker" id={c} ok={cOk} conf={cConf} /></div>
-      <div style={{ position: 'absolute', right: 0, top: 'calc(50% - 20px)' }} className="col" >
-        <span className="label" style={{ textAlign: 'right' }}>Work order expects</span>
-        <Plate id={e} size="md" state={fOk && cOk && fConf && cConf ? 'good' : undefined} />
+      <div className="conv-target">
+        <span className={`conv-dot ${both ? (fConf && cConf ? 'ok' : 'on') : ''}`} />
+        <span className="col" style={{ gap: 6 }}>
+          <span className="label">Order expects</span>
+          <Plate id={e} size="md" state={both && fConf && cConf ? 'good' : undefined} />
+        </span>
       </div>
     </div>
   );

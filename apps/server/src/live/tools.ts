@@ -6,6 +6,16 @@ import type { CommandName, Role } from '@parallax/core';
 
 const str = (description: string) => ({ type: Type.STRING, description });
 
+export const RECALL_TOOL: FunctionDeclaration = {
+  name: 'recall_conversation',
+  description: 'Read-only. Look up what was actually said on this work order earlier (by the field technician, checker or stores clerk, or by you). Use it when asked "what did X say". Returns verbatim utterances with time and speaker. Quote them exactly; never paraphrase or reconstruct IDs from memory.',
+  parameters: { type: Type.OBJECT, properties: {
+    who: { type: Type.STRING, enum: ['field', 'checker', 'stores', 'any'], description: 'Whose words; default any' },
+    about: str('Word or ID to match in the text, e.g. tag or B-12; omit for everything'),
+    last: { type: Type.NUMBER, description: 'How many recent matches to return (default 10, max 50)' },
+  } },
+};
+
 export const WORKER_TOOLS: FunctionDeclaration[] = [
   {
     name: 'report_observation',
@@ -35,6 +45,7 @@ export const WORKER_TOOLS: FunctionDeclaration[] = [
   { name: 'submit_for_review', description: 'The worker says the job is done and asks to send it to the supervisor.', parameters: { type: Type.OBJECT, properties: {} } },
   { name: 'hold_job', description: 'The worker asks to stop or keep the job open (e.g. "ruko", "hold karo").', parameters: { type: Type.OBJECT, properties: { reason: str('Why, in English') }, required: ['reason'] } },
   { name: 'resume_job', description: 'The worker who asked for a hold says to continue.', parameters: { type: Type.OBJECT, properties: {} } },
+  RECALL_TOOL,
 ];
 
 export const STORES_TOOLS: FunctionDeclaration[] = [
@@ -47,6 +58,7 @@ export const STORES_TOOLS: FunctionDeclaration[] = [
   { name: 'reaffirm_reservation', description: 'After an asset change was re-verified, the clerk confirms the existing kit still applies.', parameters: { type: Type.OBJECT, properties: {} } },
   { name: 'release_reservation', description: 'The clerk cancels the reservation and returns the kit to stock.', parameters: { type: Type.OBJECT, properties: { reason: str('Why') }, required: ['reason'] } },
   { name: 'hold_job', description: 'The clerk asks to hold the job.', parameters: { type: Type.OBJECT, properties: { reason: str('Why') }, required: ['reason'] } },
+  RECALL_TOOL,
 ];
 
 export const toolsFor = (role: Role): FunctionDeclaration[] => (role === 'stores' ? STORES_TOOLS : WORKER_TOOLS);

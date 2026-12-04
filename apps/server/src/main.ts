@@ -9,7 +9,7 @@ import { verifySession } from './auth.js';
 import { CloudEvidenceStore, FirestoreEvidenceIndex, MemoryEvidenceIndex, MemoryEvidenceStore, type EvidenceIndex } from './evidence.js';
 import { attachLiveRelay, readLiveConfig } from './live/relay.js';
 import { createModelClient } from './model.js';
-import { createSummaryGenerator } from './handover.js';
+import { createSpeechGenerator, createSummaryGenerator } from './handover.js';
 import { LiveStats } from './proof.js';
 
 async function main(): Promise<void> {
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   const live = readLiveConfig();
   const ai = createModelClient(live);
   const stats = new LiveStats();
-  const app = await createApp({ config, repo, bus: orderBus, execute, evidence, stats, summary: ai ? createSummaryGenerator(ai) : undefined });
+  const app = await createApp({ config, repo, bus: orderBus, execute, evidence, stats, summary: ai ? createSummaryGenerator(ai) : undefined, speech: ai ? createSpeechGenerator(ai) : undefined });
   const relay = attachLiveRelay(app.server, { repo, bus: orderBus, execute, evidence, config: live, ai, stats, log, verify: token => verifySession(token, config, Date.now()) });
   app.addHook('preClose', async () => relay.close());
   log({ severity: 'INFO', event: 'live_config', backend: live.backend, model: live.model });

@@ -43,6 +43,18 @@ export async function resetDemo(adminKey: string): Promise<void> {
 }
 
 /** Subscribe to committed changes. Reconnects automatically (EventSource default). */
+export interface Utterance { id: string; orderId: string; role: string; actor: string; speaker: 'person' | 'gemini'; text: string; lang?: string; at: string; toolCallId?: string }
+export async function getTranscript(orderId: string, auth: { token?: string; adminKey?: string }): Promise<Utterance[]> {
+  const headers: Record<string, string> = {};
+  if (auth.adminKey) headers['x-admin-key'] = auth.adminKey; else if (auth.token) headers.authorization = `Bearer ${auth.token}`;
+  return json<Utterance[]>(await fetch(`/api/orders/${encodeURIComponent(orderId)}/transcript`, { headers }));
+}
+/** The stream only says that an order's conversation changed (no text); the words are fetched with auth. */
+export function onTranscriptPing(cb: (orderId: string) => void): () => void {
+  const es = new EventSource('/api/stream');
+  es.addEventListener('transcript', e => { try { cb((JSON.parse((e as MessageEvent<string>).data) as { orderId: string }).orderId); } catch { /* ignore */ } });
+  return () => es.close();
+}
 export function subscribe(onOrder: (o: WorkOrder) => void, onInventory?: (i: Inventory) => void): () => void {
   const es = new EventSource('/api/stream');
   es.addEventListener('order', e => onOrder(JSON.parse((e as MessageEvent<string>).data) as WorkOrder));

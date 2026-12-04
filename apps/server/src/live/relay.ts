@@ -7,9 +7,10 @@ import { statusOf, type Actor, type Role, type WorkOrder } from '@parallax/core'
 import type { OrderBus, OrderChange } from '../bus.js';
 import type { CommandExecutor } from '../commands.js';
 import type { EvidenceStore } from '../evidence.js';
-import type { Repo } from '../repo.js';
+import type { Repo, Utterance } from '../repo.js';
 import { checkHeard } from './heard.js';
 import { mapTool, toolsFor } from './tools.js';
+import { recallConversation } from './recall.js';
 import { bounded, createModelClient } from '../model.js';
 import { createTagReader, type TagReader } from '../vision.js';
 import { LiveStats } from '../proof.js';
@@ -31,7 +32,7 @@ export function readLiveConfig(env: NodeJS.ProcessEnv = process.env): LiveConfig
 }
 
 type Log = (line: Record<string, string | number | boolean>) => void;
-interface Deps { repo: Repo; bus: OrderBus; execute: CommandExecutor; evidence: EvidenceStore; verify: (token: string) => Actor; config: LiveConfig; log: Log;
+interface Deps { repo: Repo; bus: OrderBus; execute: CommandExecutor; evidence: EvidenceStore; verify: (token: string) => Actor; config: LiveConfig; log: Log; reconnectBaseMs?: number;
   ai?: Pick<GoogleGenAI, 'live' | 'models'>; tagReader?: TagReader; stats?: LiveStats }
 
 const ROLE_LABEL: Record<Role, string> = { field: 'field technician', checker: 'checker', stores: 'stores clerk', supervisor: 'supervisor' };
@@ -60,11 +61,13 @@ function systemInstruction(role: Role, actor: Actor, o: WorkOrder): string {
   if (role === 'stores') return [...common,
     'The stores clerk issues spare kits. When a spare request is pending, ask the clerk to read the exact SKU shown on their screen aloud.',
     'Call read_back_sku with EXACTLY what the clerk said, even if it differs from the request. Never correct or complete it yourself; a mismatch must reach the backend.',
+    'When asked what someone said earlier, call recall_conversation and quote its text exactly; never paraphrase or guess IDs from memory. Say if nothing was found.',
     'Call confirm_reservation only after a matching readback and an explicit "reserve" / "issue karo" / "confirm" from the clerk.',
   ].join('\n');
   return [...common,
     'You can see the worker\'s camera at about one frame per second. When they show a tag, ask them to hold it steady in view.',
     'When the worker says or shows which asset they are at, call report_observation with that exact tag even if it differs from the work order. Never replace it with the expected asset. If you cannot tell the tag, ask them to hold it in view or use Scan.',
+    'When asked what someone said earlier, call recall_conversation and quote its text exactly; never paraphrase or guess IDs from memory. Say if nothing was found.',
     'Call confirm_asset only after the worker explicitly confirms. Call request_spare with the exact SKU spoken. For evidence, ask them to show the part tag or the finished work, then call capture_evidence.',
   ].join('\n');
 }
@@ -72,8 +75,10 @@ function systemInstruction(role: Role, actor: Actor, o: WorkOrder): string {
 interface LiveSession {
   id: string; role: Role; actor: Actor; orderId: string; ws: WebSocket; gemini?: Session; seenRevision: number;
   lastVoiceAt: number; turnTranscript: string; lastFrame?: Buffer; modelTurnStarted: boolean; closed: boolean;
-  pending: Promise<void>; visionCalls: number;
+  pending: Promise<void>; visionCalls: number; userBuf: string; modelBuf: string;
+  resumeHandle?: string; reconnectAttempts: number; reconnecting: boolean; upstreamGen: number;
 }
+const MAX_RECONNECTS = 3;
 
 export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => number; close: () => void } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2_000_000 });
@@ -98,36 +103,79 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     if (!order) { ws.send(JSON.stringify({ t: 'error', message: 'Order not found.' })); ws.close(); return; }
     const id = randomUUID();
     const actor: Actor = { ...actorIn, sessionId: id, via: 'live' };
-    const s: LiveSession = { id, role: actor.role, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', modelTurnStarted: false, closed: false, pending: Promise.resolve(), visionCalls: 0 };
+    const s: LiveSession = { id, role: actor.role, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', modelTurnStarted: false, closed: false, pending: Promise.resolve(), visionCalls: 0, userBuf: '', modelBuf: '', reconnectAttempts: 0, reconnecting: false, upstreamGen: 0 };
     sessions.add(s);
     stats.session();
-    ws.on('close', () => { s.closed = true; sessions.delete(s); try { s.gemini?.close(); } catch { /* already closed */ } });
+    ws.on('close', () => { void flushUser(s).then(() => flushModel(s)); s.closed = true; sessions.delete(s); try { s.gemini?.close(); } catch { /* already closed */ } });
     ws.on('message', (data: RawData, isBinary: boolean) => onClient(s, data, isBinary));
     send(s, { t: 'order', order });
     if (!ai) { send(s, { t: 'error', message: 'Gemini Live is not configured on this server (set GEMINI_API_KEY or Vertex AI).' }); return; }
     try {
-      s.gemini = await ai.live.connect({
-        model: deps.config.model,
-        config: {
-          responseModalities: [Modality.AUDIO],
-          systemInstruction: systemInstruction(s.role, actor, order),
-          tools: [{ functionDeclarations: toolsFor(s.role) }],
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-          ...(deps.config.voice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: deps.config.voice } } } } : {}),
-        },
-        callbacks: {
-          onmessage: (m: LiveServerMessage) => { s.pending = s.pending.then(() => onGemini(s, m)).catch(() => undefined); },
-          onerror: () => send(s, { t: 'error', message: 'Gemini Live connection error.' }),
-          onclose: (e: { code?: number; reason?: string }) => { send(s, { t: 'gemini_closed', code: e?.code ?? 0, reason: String(e?.reason ?? '').slice(0, 200) }); },
-        },
-      });
+      await connectUpstream(s, order);
       send(s, { t: 'ready', model: deps.config.model, backend: deps.config.backend });
       deps.log({ severity: 'INFO', event: 'live_open', role: s.role, orderId, backend: deps.config.backend });
     } catch (e) {
       send(s, { t: 'error', message: `Could not start Gemini Live: ${String((e as Error).message ?? e).slice(0, 200)}` });
     }
   }
+
+  /** Open (or re-open with the latest resumption handle) the upstream Gemini socket. Each socket has a generation so a stale close never triggers a second reconnect. */
+  async function connectUpstream(s: LiveSession, order: WorkOrder, handle?: string): Promise<void> {
+    const gen = ++s.upstreamGen;
+    const session = await ai!.live.connect({
+      model: deps.config.model,
+      config: {
+        responseModalities: [Modality.AUDIO],
+        systemInstruction: systemInstruction(s.role, s.actor, order),
+        tools: [{ functionDeclarations: toolsFor(s.role) }],
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        // Resumption lets a dropped socket continue the same conversation; the sliding window keeps long shifts under the context limit.
+        sessionResumption: handle ? { handle } : {},
+        contextWindowCompression: { slidingWindow: {} },
+        ...(deps.config.voice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: deps.config.voice } } } } : {}),
+      },
+      callbacks: {
+        onmessage: (m: LiveServerMessage) => { if (gen === s.upstreamGen) s.pending = s.pending.then(() => onGemini(s, m)).catch(() => undefined); },
+        onerror: () => { if (gen === s.upstreamGen) send(s, { t: 'error', message: 'Gemini Live connection error.' }); },
+        onclose: (e: { code?: number; reason?: string }) => { if (gen === s.upstreamGen) onUpstreamClosed(s, e); },
+      },
+    });
+    if (gen !== s.upstreamGen || s.closed) { try { session.close(); } catch { /* already closed */ } return; }
+    s.gemini = session;
+  }
+
+  /** Reconnect with the stored handle, at most MAX_RECONNECTS consecutive tries with exponential backoff. Never loops. */
+  function reconnect(s: LiveSession, why: { code?: number; reason?: string }): void {
+    if (s.closed || s.reconnecting || s.ws.readyState !== s.ws.OPEN) return;
+    if (!s.resumeHandle || s.reconnectAttempts >= MAX_RECONNECTS) {
+      send(s, { t: 'gemini_closed', code: why?.code ?? 0, reason: String(why?.reason ?? '').slice(0, 200) });
+      return;
+    }
+    s.reconnecting = true;
+    const attempt = ++s.reconnectAttempts;
+    s.upstreamGen++; // retire the old socket's callbacks
+    const old = s.gemini; s.gemini = undefined;
+    try { old?.close(); } catch { /* already closed */ }
+    send(s, { t: 'reconnecting', attempt });
+    const delay = (deps.reconnectBaseMs ?? 500) * 2 ** (attempt - 1);
+    setTimeout(() => {
+      void (async () => {
+        try {
+          if (s.closed) return;
+          const order = await deps.repo.getOrder(s.orderId); if (!order) throw new Error('order gone');
+          await connectUpstream(s, order, s.resumeHandle);
+          s.reconnecting = false;
+          deps.log({ severity: 'INFO', event: 'live_resumed', role: s.role, orderId: s.orderId, attempt });
+          send(s, { t: 'resumed' });
+        } catch {
+          s.reconnecting = false;
+          reconnect(s, { code: 0, reason: 'reconnect failed' });
+        }
+      })();
+    }, delay).unref();
+  }
+  function onUpstreamClosed(s: LiveSession, e: { code?: number; reason?: string }): void { reconnect(s, e); }
 
   function onClient(s: LiveSession, data: RawData, isBinary: boolean): void {
     if (isBinary) {
@@ -148,6 +196,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     } else if (msg.t === 'text' && typeof msg.text === 'string') {
       // Typed words are the worker's own words: they count for the second-ear check like a transcript.
       const typed = msg.text.slice(0, 500);
+      void flushUser(s).then(() => record(s, 'person', typed));
       s.turnTranscript += ` ${typed}`;
       s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: typed }] }], turnComplete: true });
     }
@@ -155,9 +204,9 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
 
   async function onGemini(s: LiveSession, m: LiveServerMessage): Promise<void> {
     const sc = m.serverContent;
-    if (sc?.inputTranscription?.text) { s.turnTranscript += sc.inputTranscription.text; send(s, { t: 'transcript', who: 'user', text: sc.inputTranscription.text }); }
-    if (sc?.outputTranscription?.text) send(s, { t: 'transcript', who: 'model', text: sc.outputTranscription.text });
-    if (sc?.interrupted) { stats.interrupt(); s.modelTurnStarted = false; send(s, { t: 'interrupted' }); }
+    if (sc?.inputTranscription?.text) { s.turnTranscript += sc.inputTranscription.text; s.userBuf += sc.inputTranscription.text; send(s, { t: 'transcript', who: 'user', text: sc.inputTranscription.text }); }
+    if (sc?.outputTranscription?.text) { await flushUser(s); s.modelBuf += sc.outputTranscription.text; send(s, { t: 'transcript', who: 'model', text: sc.outputTranscription.text }); }
+    if (sc?.interrupted) { await flushUser(s); await flushModel(s); stats.interrupt(); s.modelTurnStarted = false; send(s, { t: 'interrupted' }); }
     for (const part of sc?.modelTurn?.parts ?? []) {
       const b64 = part.inlineData?.data;
       if (!b64) continue;
@@ -168,21 +217,33 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       }
       if (s.ws.readyState === s.ws.OPEN) s.ws.send(Buffer.from(b64, 'base64'), { binary: true });
     }
-    if (sc?.turnComplete) { s.modelTurnStarted = false; s.turnTranscript = ''; send(s, { t: 'turn_complete' }); }
+    if (sc?.turnComplete) { await flushUser(s); await flushModel(s); s.modelTurnStarted = false; s.turnTranscript = ''; send(s, { t: 'turn_complete' }); }
     if (m.toolCall?.functionCalls?.length) {
       const responses = [];
+      // What the person just said led to these calls: link it to the audit event (idempotency key) of the first one.
+      const first = m.toolCall.functionCalls[0]!;
+      if (first.name !== 'recall_conversation') await flushUser(s, `${s.id}:${first.id ?? ''}`);
+      else await flushUser(s);
       for (const call of m.toolCall.functionCalls) {
         const response = await handleCall(s, call.name ?? '', (call.args ?? {}) as Record<string, unknown>, call.id ?? randomUUID());
         responses.push({ id: call.id, name: call.name, response });
       }
       s.gemini?.sendToolResponse({ functionResponses: responses });
     }
-    if (m.goAway) send(s, { t: 'go_away' });
+    const upd = m.sessionResumptionUpdate;
+    if (upd?.resumable && upd.newHandle) { s.resumeHandle = upd.newHandle; s.reconnectAttempts = 0; }
+    if (m.goAway) { send(s, { t: 'go_away' }); reconnect(s, { code: 0, reason: 'go_away' }); }
   }
 
   async function handleCall(s: LiveSession, name: string, args: Record<string, unknown>, callId: string): Promise<Record<string, unknown>> {
     const toolAt = performance.now();
     const latencyMs = s.lastVoiceAt && toolAt - s.lastVoiceAt < 15000 ? Math.round(toolAt - s.lastVoiceAt) : undefined;
+    if (name === 'recall_conversation' && toolsFor(s.role).some(t => t.name === name)) {
+      // Read-only: reads the sibling transcript store, never the command executor, so the revision cannot move.
+      const result = recallConversation(await deps.repo.listTranscript(s.orderId), args);
+      send(s, { t: 'tool', name, args, result: { ok: true, message: `Recalled ${result.count} utterance(s).`, say: result.say }, latencyMs });
+      return result;
+    }
     const mapped = mapTool(name, args);
     if (!mapped || !toolsFor(s.role).some(t => t.name === name)) return { ok: false, code: 'UNKNOWN_TOOL', say: 'That action is not available here.' };
     // Second ear: give the transcript a moment to catch up, then compare the model's ID with what was said.
@@ -228,6 +289,20 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     send(s, { t: 'tool', name, args, result: r, latencyMs, ...(vision ? { vision } : {}), ...(camera ? { camera } : {}) });
     return { ...r, ...(vision ? { vision } : {}) };
   }
+
+  async function record(s: LiveSession, speaker: Utterance['speaker'], text: string, toolCallId?: string): Promise<void> {
+    const clean = text.replace(/\s+/g, ' ').trim().slice(0, 1000);
+    if (!clean) return;
+    const u: Utterance = { id: randomUUID(), orderId: s.orderId, role: s.role, actor: speaker === 'gemini' ? 'Parallax' : s.actor.displayName, speaker, text: clean,
+      ...(/[ऀ-ॿ]/.test(clean) ? { lang: 'hi' } : {}), at: new Date().toISOString(), ...(toolCallId ? { toolCallId } : {}) };
+    try {
+      await deps.repo.appendUtterance(u);
+      deps.bus.emitTranscript(u);
+      for (const o of sessions) if (o !== s && o.orderId === u.orderId) send(o, { t: 'utterance', utterance: u });
+    } catch { deps.log({ severity: 'ERROR', event: 'transcript_write_failed', orderId: s.orderId }); }
+  }
+  async function flushUser(s: LiveSession, toolCallId?: string): Promise<void> { const t = s.userBuf; s.userBuf = ''; await record(s, 'person', t, toolCallId); }
+  async function flushModel(s: LiveSession): Promise<void> { const t = s.modelBuf; s.modelBuf = ''; await record(s, 'gemini', t); }
 
   async function runCommand(s: LiveSession, name: string, cmd: { command: Parameters<CommandExecutor>[1]; args: Record<string, unknown> }, key: string, timing?: { toolCallMs?: number; latencyMs?: number }) {
     try {

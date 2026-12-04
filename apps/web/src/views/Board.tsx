@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowCounterClockwise, ArrowSquareOut, CheckCircle, CircleDashed, ClockCounterClockwise, Gauge, Image as ImageIcon, Key, Package, ShieldCheck, Sparkle, SpinnerGap, Tag, WarningCircle } from '@phosphor-icons/react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { SidebarSimple, SpeakerHigh, Stop, X, ArrowCounterClockwise, ArrowSquareOut, CheckCircle, CircleDashed, ClockCounterClockwise, Gauge, Image as ImageIcon, Key, Package, ShieldCheck, Sparkle, SpinnerGap, Tag, WarningCircle } from '@phosphor-icons/react';
 import { AuditFeed, Brand, Convergence, Holds, Plate, StatusPill, Steps, describe, statusOf, who } from '../components/ui';
 import { Clock, Led, Seg, useCountUp } from '../components/instrument';
+import { Conversation } from '../components/Conversation';
 import { DecisionInbox } from '../vendor/affectui/decision-inbox';
 import { evidenceUrl, getInventory, getMetrics, listOrders, resetDemo, sendCommand, subscribe, type Inventory, type WorkOrder } from '../lib/api';
 
@@ -16,6 +17,10 @@ export function Board() {
   const [m, setM] = useState<Metrics | undefined>();
   const [sel, setSel] = useState(new URLSearchParams(location.search).get('order') ?? 'WO-1042');
   const [tab, setTab] = useState<'order' | 'handover'>('order');
+  const narrow = () => window.matchMedia('(max-width: 1100px)').matches;
+  const [side, setSide] = useState(() => !narrow() && localStorage.getItem('parallax.side') !== 'closed');
+  const toggleSide = (v: boolean) => { setSide(v); if (!narrow()) localStorage.setItem('parallax.side', v ? 'open' : 'closed'); };
+  const pickOrder = (id: string) => { setSel(id); setTab('order'); if (narrow()) setSide(false); };
 
   const refreshMetrics = () => void getMetrics().then(x => setM(x as unknown as Metrics)).catch(() => undefined);
   useEffect(() => {
@@ -35,22 +40,24 @@ export function Board() {
   const ov = m?.overall;
 
   return (
-    <div className="shell">
-      <aside className="side">
-        <Brand />
-        <button className={`nav-i ${tab === 'order' ? 'on' : ''}`} onClick={() => setTab('order')}><Gauge size={16} />Control room</button>
-        <button className={`nav-i ${tab === 'handover' ? 'on' : ''}`} onClick={() => setTab('handover')}><ClockCounterClockwise size={16} />Shift handover</button>
+    <div className={`shell ${side ? '' : 'side-closed'}`}>
+      {side ? <div className="side-scrim" onClick={() => toggleSide(false)} /> : null}
+      <aside className="side" aria-hidden={!side}>
+        <div className="row"><Brand /><div className="grow" /><button className="icon-btn" aria-label="Close sidebar" title="Close sidebar" onClick={() => toggleSide(false)}><X size={15} /></button></div>
+        <button className={`nav-i ${tab === 'order' ? 'on' : ''}`} onClick={() => { setTab('order'); if (narrow()) setSide(false); }}><Gauge size={16} />Control room</button>
+        <button className={`nav-i ${tab === 'handover' ? 'on' : ''}`} onClick={() => { setTab('handover'); if (narrow()) setSide(false); }}><ClockCounterClockwise size={16} />Shift handover</button>
         <a className="nav-i" href="/proof"><ShieldCheck size={16} />How it decides<ArrowSquareOut size={12} className="n" /></a>
         <a className="nav-i" href="/labels"><Tag size={16} />Print tag labels<ArrowSquareOut size={12} className="n" /></a>
-        <Group title="Needs attention" need orders={groups.need} sel={sel} onSel={id => { setSel(id); setTab('order'); }} />
-        <Group title="In progress" orders={groups.open} sel={sel} onSel={id => { setSel(id); setTab('order'); }} />
-        <Group title="Closed this shift" orders={groups.done} sel={sel} onSel={id => { setSel(id); setTab('order'); }} />
+        <Group title="Needs attention" need orders={groups.need} sel={sel} onSel={pickOrder} />
+        <Group title="In progress" orders={groups.open} sel={sel} onSel={pickOrder} />
+        <Group title="Closed this shift" orders={groups.done} sel={sel} onSel={pickOrder} />
         <div className="grow" />
         <div className="faint" style={{ fontSize: 11.5, padding: '12px 9px 2px' }}>Unit 3 · Cooling water bay · Shift A<br />Synthetic site data for the prototype</div>
       </aside>
 
       <main className="main">
         <div className="main-h">
+          {side ? null : <><button className="icon-btn" aria-label="Open sidebar" title="Open sidebar" onClick={() => toggleSide(true)}><SidebarSimple size={16} /></button>{groups.need.length ? <span className="chip hold" style={{ marginRight: 4 }}>{groups.need.length} needs attention</span> : null}</>}
           <span className="crumb">{tab === 'handover' ? <b>Shift handover</b> : <>Work orders <span className="faint">/</span> <b className="mono">{o?.id ?? ''}</b></>}</span>
           <div className="grow" />
           <Clock />
@@ -91,6 +98,7 @@ export function Board() {
                 <div className="panel-h">Activity<span className="sub">· {o.audit.length} checked actions</span><div className="grow" /><span className="row faint" style={{ fontWeight: 400, fontSize: 12, gap: 12 }}><span className="row" style={{ gap: 5 }}><Led kind="on" />Gemini</span><span className="row" style={{ gap: 5 }}><Led kind="ok" />Confirmed</span><span className="row" style={{ gap: 5 }}><Led kind="hold" />Blocked</span></span></div>
                 <div className="panel-b" style={{ paddingTop: 6 }}><AuditFeed events={o.audit} /></div>
               </section>
+              <BoardConversation id={o.id} />
             </div>
 
             <div className="rail">
@@ -210,6 +218,8 @@ function Decision({ o }: { o: WorkOrder }) {
   );
 }
 
+function BoardConversation({ id }: { id: string }) { const [key] = useAdminKey(); return <Conversation orderId={id} auth={{ adminKey: key || undefined }} />; }
+
 function useAdminKey(): [string, (k: string) => void] {
   const [key, setKey] = useState(sessionStorage.getItem('parallax.admin') ?? '');
   useEffect(() => { const f = () => setKey(sessionStorage.getItem('parallax.admin') ?? ''); window.addEventListener('parallax-admin', f); return () => window.removeEventListener('parallax-admin', f); }, []);
@@ -240,6 +250,22 @@ function GeminiNote() {
   const [lang, setLang] = useState<'en' | 'hi'>('en');
   const [notes, setNotes] = useState<Partial<Record<'en' | 'hi', Note>>>({});
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [speaking, setSpeaking] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => { audio.current?.pause(); }, []);
+  const listen = async () => {
+    const note = notes[lang]; if (!note) return;
+    if (speaking === 'playing') { audio.current?.pause(); setSpeaking('idle'); return; }
+    setSpeaking('loading'); setErr('');
+    try {
+      const r = await fetch('/api/handover/speech', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang, text: note.text }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})) as { message?: string }; throw new Error(r.status === 429 ? 'Too many requests. Try again in a minute.' : j.message ?? `Could not read it aloud (${r.status}).`); }
+      const url = URL.createObjectURL(await r.blob());
+      audio.current?.pause(); const a = new Audio(url); audio.current = a;
+      a.onended = () => { setSpeaking('idle'); URL.revokeObjectURL(url); };
+      await a.play(); setSpeaking('playing');
+    } catch (e) { setErr((e as Error).message); setSpeaking('idle'); }
+  };
   const run = async (l: 'en' | 'hi') => {
     setLang(l); setErr(''); setBusy(true);
     try {
@@ -259,6 +285,7 @@ function GeminiNote() {
         {err ? <div className="row" style={{ color: 'var(--hold-ink)', fontSize: 13 }}><Led kind="hold" />{err}</div> : null}
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <button className={`btn sm ${n ? '' : 'accent'}`} disabled={busy} onClick={() => void run(lang)}>{busy ? <SpinnerGap size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Sparkle size={14} />}{n ? 'Rewrite' : busy ? 'Writing' : 'Write with Gemini'}</button>
+          {n && n.model !== 'template' ? <button className="btn sm" disabled={speaking === 'loading'} onClick={() => void listen()}>{speaking === 'loading' ? <SpinnerGap size={14} style={{ animation: 'spin 1s linear infinite' }} /> : speaking === 'playing' ? <Stop size={14} weight="fill" /> : <SpeakerHigh size={14} />}{speaking === 'playing' ? 'Stop' : 'Listen'}</button> : null}
           {n ? <span className="faint" style={{ fontSize: 12 }}>{n.model === 'template' ? 'Template (Gemini unavailable)' : n.model} · {new Date(n.generatedAt).toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' })} IST · IDs checked against the record</span> : null}
         </div>
       </div>

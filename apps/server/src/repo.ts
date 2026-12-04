@@ -1,14 +1,20 @@
 import { createHash } from 'node:crypto';
 import { Firestore } from '@google-cloud/firestore';
-import { apply, createSeed, type Applied, type Command, type Context, type Inventory, type Result, type WorkOrder } from '@parallax/core';
+import { apply, createSeed, type Applied, type Command, type Context, type Inventory, type Result, type Role, type WorkOrder } from '@parallax/core';
 
 export interface Execution extends Applied { replayed: boolean }
+/** One finished spoken (or typed) utterance in a work order conversation. toolCallId is the idempotencyKey of the audit event it led to. */
+export interface Utterance { id: string; orderId: string; role: Role; actor: string; speaker: 'person' | 'gemini'; text: string; lang?: string; at: string; toolCallId?: string }
+export const TRANSCRIPT_CAP = 200;
+const capped = (items: Utterance[]) => items.slice(-TRANSCRIPT_CAP);
 export interface Repo {
   listOrders(): Promise<WorkOrder[]>;
   getOrder(id: string): Promise<WorkOrder | undefined>;
   getInventory(): Promise<Inventory>;
   execute(orderId: string, command: Command, ctx: Context, rejection?: Result): Promise<Execution>;
   reset(now: string): Promise<void>;
+  appendUtterance(utterance: Utterance): Promise<void>;
+  listTranscript(orderId: string): Promise<Utterance[]>;
 }
 export class OrderNotFound extends Error { constructor() { super('Order not found.'); } }
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -26,6 +32,7 @@ export class MemoryRepo implements Repo {
   private orders: Map<string, WorkOrder>;
   private inventory: Inventory;
   private idempotency = new Map<string, Applied>();
+  private transcripts = new Map<string, Utterance[]>();
   private tail: Promise<unknown> = Promise.resolve();
   // Useful for asserting that a replay does not write even an audit record.
   writes = 0;
@@ -60,9 +67,14 @@ export class MemoryRepo implements Repo {
     await this.locked(() => {
       const seed = createSeed(now);
       this.orders = new Map(seed.orders.map(o => [o.id, o])); this.inventory = seed.inventory;
-      this.idempotency.clear(); this.writes++;
+      this.idempotency.clear(); this.transcripts.clear(); this.writes++;
     });
   }
+  // Transcript writes are a sibling store: they never touch the order record, revision or audit trail.
+  async appendUtterance(utterance: Utterance): Promise<void> {
+    await this.locked(() => { this.transcripts.set(utterance.orderId, capped([...(this.transcripts.get(utterance.orderId) ?? []), structuredClone(utterance)])); });
+  }
+  async listTranscript(orderId: string): Promise<Utterance[]> { await this.tail; return structuredClone(this.transcripts.get(orderId) ?? []); }
 }
 
 export class FirestoreRepo implements Repo {
@@ -74,7 +86,7 @@ export class FirestoreRepo implements Repo {
       const current = await tx.get(generation);
       if (current.exists && !force) return;
       const seed = createSeed(now);
-      for (const order of seed.orders) tx.set(this.db.collection('orders').doc(order.id), order);
+      for (const order of seed.orders) { tx.set(this.db.collection('orders').doc(order.id), order); if (force) tx.set(this.db.collection('transcripts').doc(order.id), { items: [] }); }
       for (const item of Object.values(seed.inventory)) tx.set(this.db.collection('inventory').doc(item.sku), item);
       tx.set(generation, { value: Number(current.data()?.value ?? 0) + 1 });
     });
@@ -117,4 +129,16 @@ export class FirestoreRepo implements Repo {
     });
   }
   async reset(now: string): Promise<void> { await this.seedTransaction(now, true); }
+  async appendUtterance(utterance: Utterance): Promise<void> {
+    const ref = this.db.collection('transcripts').doc(utterance.orderId);
+    await this.db.runTransaction(async tx => {
+      const snap = await tx.get(ref);
+      const items = ((snap.data() as { items?: Utterance[] } | undefined)?.items ?? []);
+      tx.set(ref, { items: capped([...items, utterance]) });
+    });
+  }
+  async listTranscript(orderId: string): Promise<Utterance[]> {
+    const snap = await this.db.collection('transcripts').doc(orderId).get();
+    return snap.exists ? ((snap.data() as { items?: Utterance[] }).items ?? []) : [];
+  }
 }

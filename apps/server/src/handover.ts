@@ -55,7 +55,8 @@ export interface HandoverSummary { text: string; lang: Language; model: string; 
 export function createHandoverService(generator?: SummaryGenerator, log: (line: Record<string, string>) => void = () => undefined, now = Date.now) {
   // Bounded cache also coalesces simultaneous requests for the same facts and language.
   const cache = new Map<string, Promise<HandoverSummary>>();
-  return (orders: WorkOrder[], lang: Language): Promise<HandoverSummary> => {
+  const lastNote = new Map<Language, string>();
+  const service = (orders: WorkOrder[], lang: Language): Promise<HandoverSummary> => {
     const facts = handoverFacts(orders);
     const sourceRevision = createHash('sha256').update(JSON.stringify(facts)).digest('hex');
     const key = `${sourceRevision}:${lang}`;
@@ -65,10 +66,33 @@ export function createHandoverService(generator?: SummaryGenerator, log: (line: 
       try { const r = await generator?.generate(facts, lang); if (typeof r === 'string' || r === undefined) text = r; else { text = r.text; used = r.model; } } catch { /* deterministic fallback */ }
       const accepted = text !== undefined && summaryIsGrounded(text, facts);
       if (generator && !accepted) log({ severity: 'WARNING', event: 'handover_fallback', reason: text === undefined ? 'unavailable' : 'invalid_summary' });
-      return { text: accepted ? text! : templateSummary(facts, lang), lang, model: accepted ? used : 'template', generatedAt: new Date(now()).toISOString(), sourceRevision };
+      const note = accepted ? text! : templateSummary(facts, lang);
+      lastNote.set(lang, note);
+      return { text: note, lang, model: accepted ? used : 'template', generatedAt: new Date(now()).toISOString(), sourceRevision };
     })();
     cache.set(key, pending);
     if (cache.size > 100) cache.delete(cache.keys().next().value!);
     return pending;
   };
+  /** The most recent note this server produced for a language; only this text may be spoken. */
+  return Object.assign(service, { last: (lang: Language): string | undefined => lastNote.get(lang) });
+}
+
+export interface SpeechGenerator { speak(text: string, lang: Language): Promise<Buffer | undefined>; model: string }
+/** Wrap raw little-endian PCM16 mono in a 44-byte WAV header. */
+export function pcmToWav(pcm: Buffer, sampleRate = 24000): Buffer {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0, 'ascii'); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8, 'ascii'); h.write('fmt ', 12, 'ascii');
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(sampleRate, 24);
+  h.writeUInt32LE(sampleRate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36, 'ascii'); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+export function createSpeechGenerator(client: ModelClient, model = process.env.TTS_MODEL ?? 'gemini-3.8-flash-tts', voice = process.env.TTS_VOICE ?? 'Kore', timeoutMs = 15000): SpeechGenerator {
+  return { model, speak: (text, lang) => bounded(signal => firstAvailable(modelChain(model, process.env.TTS_FALLBACKS ?? 'gemini-3.8-flash-lite-tts'), async m => client.models.generateContent({ model: m,
+      contents: [{ role: 'user', parts: [{ text: `Read aloud in a clear, calm ${lang === 'hi' ? 'Hindi' : 'English'} voice: ${text}` }] }],
+      config: { abortSignal: signal, httpOptions: { timeout: timeoutMs }, responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+    })).then(r => {
+      const b64 = r.value.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data)?.inlineData?.data;
+      return b64 ? pcmToWav(Buffer.from(b64, 'base64')) : undefined;
+    }), timeoutMs) };
 }

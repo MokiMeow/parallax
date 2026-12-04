@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
-import { Join } from './views/Join';
+import { Join } from './views/Landing';
 import { RoleView } from './views/RoleView';
 import { Stores } from './views/Stores';
 import { Board } from './views/Board';

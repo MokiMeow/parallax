@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Ear, Package, SignOut } from '@phosphor-icons/react';
 import { Brand, Holds, Plate, StatusPill, statusOf } from '../components/ui';
 import { LivePanel, PhoneDock } from '../components/LivePanel';
+import { Conversation } from '../components/Conversation';
 import { getInventory, listOrders, loadSession, saveSession, subscribe, type Inventory, type WorkOrder } from '../lib/api';
 import { useLive } from '../lib/useLive';
 
@@ -69,6 +70,7 @@ export function Stores() {
           </div>
           <div className="col" style={{ gap: 14 }}>
             <LivePanel live={live} onStart={() => void live.start()} hint='Read the SKU exactly as printed, e.g. "S K one two". Then say "reserve karo".' />
+            <Conversation orderId={active?.id ?? focus} auth={{ token: session!.token }} />
           </div>
         </div>
       </div>

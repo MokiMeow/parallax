@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Barcode, Camera, SignOut } from '@phosphor-icons/react';
 import { Brand, Convergence, Holds, Plate, StatusPill, Steps, statusOf } from '../components/ui';
 import { LivePanel, PhoneDock } from '../components/LivePanel';
+import { Conversation } from '../components/Conversation';
 import { Led } from '../components/instrument';
 import { getOrder, loadSession, saveSession, subscribe, type Role } from '../lib/api';
 import { useLive } from '../lib/useLive';
@@ -104,6 +105,7 @@ export function RoleView({ role }: { role: Role }) {
           <div className="col" style={{ gap: 14 }}>
             {order ? <div className="desk-only"><Holds holds={order.holds} /></div> : null}
             <LivePanel live={live} onStart={() => void live.start(video.current ?? undefined)} hint={`Say which tag you are at, e.g. "Main B-12 pe hoon". Correct yourself any time.`} />
+            <Conversation orderId={ORDER} auth={{ token: session.token }} />
             {order ? <div className="panel desk-only"><div className="panel-h">Parallax</div><div className="panel-b"><Convergence o={order} compact /></div></div> : null}
           </div>
         </div>

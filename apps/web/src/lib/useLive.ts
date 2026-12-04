@@ -46,6 +46,8 @@ export function useLive(token: string | undefined, orderId: string) {
         break;
       }
       case 'error': push('sys', e.message); setDetail(e.message); break;
+      case 'reconnecting': push('sys', 'Connection to Gemini dropped. Resuming the same session...'); setState('connecting'); break;
+      case 'resumed': push('sys', 'Resumed. Gemini still has the conversation.'); setState('live'); break;
       case 'gemini_closed': push('sys', 'Gemini session ended. Start again to continue.'); setState('closed'); break;
       default: break;
     }

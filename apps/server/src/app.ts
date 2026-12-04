@@ -15,13 +15,13 @@ import type { Config } from './config.js';
 import { CloudEvidenceStore, FirestoreEvidenceIndex, MAX_EVIDENCE_BYTES, MemoryEvidenceIndex, MemoryEvidenceStore, type EvidenceStore } from './evidence.js';
 import { OrderNotFound, type Repo } from './repo.js';
 import { envelopeSchema, orderIdSchema } from './validation.js';
-import { createHandoverService, type SummaryGenerator } from './handover.js';
+import { createHandoverService, type SpeechGenerator, type SummaryGenerator } from './handover.js';
 import { benchmarkProof, LiveStats } from './proof.js';
 
 export interface AppOptions {
   repo: Repo; config: Config; bus?: OrderBus; execute?: CommandExecutor; verifier?: IdTokenVerifier;
   evidence?: EvidenceStore; now?: () => number; log?: CommandLog; staticRoot?: string;
-  summary?: SummaryGenerator; stats?: LiveStats;
+  summary?: SummaryGenerator; speech?: SpeechGenerator; stats?: LiveStats;
 }
 export async function createApp(options: AppOptions) {
   const { repo, config } = options;
@@ -85,12 +85,22 @@ export async function createApp(options: AppOptions) {
   app.post('/api/session', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async req => ({ token: issueSession(sessionSchema.parse(req.body), config, now()) }));
   app.get('/api/orders', summaries);
   app.get('/api/orders/:id', getOrder);
+  app.get('/api/orders/:id/transcript', async req => { webActor(req); await getOrder(req); return repo.listTranscript(idOf(req)); });
   app.get('/api/inventory', () => repo.getInventory());
   app.get('/api/metrics', async () => metrics(await repo.listOrders()));
   app.get('/api/proof', () => ({ live: stats.snapshot(), benchmark, tests: { note: 'run npm test' } }));
   app.post('/api/handover/summary', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async req => {
     const { lang } = z.strictObject({ lang: z.enum(['en', 'hi']) }).parse(req.body);
     return handover(await repo.listOrders(), lang);
+  });
+  app.post('/api/handover/speech', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { lang, text } = z.strictObject({ lang: z.enum(['en', 'hi']), text: z.string().min(1).max(1500) }).parse(req.body);
+    // Only the note this server last generated may be voiced, so this is not a general text-to-speech service.
+    if (text !== handover.last(lang)) return reply.code(409).send({ error: 'Text does not match the latest handover note. Generate the note first.' });
+    if (!options.speech) return reply.code(503).send({ error: 'Spoken handover is not available: Gemini is not configured.' });
+    const wav = await options.speech.speak(text, lang);
+    if (!wav) return reply.code(503).send({ error: 'Spoken handover is temporarily unavailable. Please read the note instead.' });
+    return reply.header('Cache-Control', 'no-store').type('audio/wav').send(wav);
   });
   app.post('/api/orders/:id/commands', async req => commandHandler(req, webActor(req)));
   app.get('/api/agent/orders', async req => { await enterpriseActor(req); return summaries(); });
@@ -136,9 +146,12 @@ export async function createApp(options: AppOptions) {
     const unsubscribe = bus.onOrderChange(change => {
       if (!reply.raw.write(`event: order\ndata: ${JSON.stringify(change.order)}\n\nevent: inventory\ndata: ${JSON.stringify(change.inventory)}\n\n`)) reply.raw.end();
     });
+    const unsubscribeTranscript = bus.onTranscript(u => {
+      if (!reply.raw.write(`event: transcript\ndata: ${JSON.stringify({ orderId: u.orderId, id: u.id, at: u.at })}\n\n`)) reply.raw.end();
+    });
     const heartbeat = setInterval(() => { if (!reply.raw.write(': heartbeat\n\n')) reply.raw.end(); }, 25000);
     heartbeat.unref();
-    reply.raw.on('close', () => { clearInterval(heartbeat); unsubscribe(); streams.delete(reply.raw); });
+    reply.raw.on('close', () => { clearInterval(heartbeat); unsubscribe(); unsubscribeTranscript(); streams.delete(reply.raw); });
   });
   app.addHook('preClose', async () => { for (const stream of streams) stream.end(); });
   const root = options.staticRoot ?? fileURLToPath(new URL('../../web/dist/', import.meta.url));
