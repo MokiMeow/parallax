@@ -3,23 +3,20 @@
  *
  * Rule (kept simple on purpose):
  * - Words are matched whole, case-insensitive, after splitting on anything that is not a letter, mark, digit or apostrophe.
- *   "stop" matches; "stops", "stopwatch", "nonstop" do not.
  * - English: stop. Hindi: ruko, roko (Devanagari too). Kannada: nillisi. Tamil: niruthu (and native script).
- * - If one of the previous two words is a negation (don't, dont, do not, never, not), the stop word is ignored.
- *   So "don't stop" and "do not stop" do nothing. Negation after the word ("ruko mat") is not handled.
+ * - The utterance must be a bare stop: only stop words plus a few fillers ("please", "sab", "everyone", "now").
+ *   "Ruko, B-12 hai, B-21 nahi" is a correction, not a stop, and "bus stop" or "don't stop" do nothing.
+ * - While the worker is still talking (final = false) it fires only on a repeated stop word ("stop stop", "ruko ruko"),
+ *   so the start of a longer sentence cannot trigger it. At the end of the utterance one bare stop word is enough.
  */
 const STOP_WORDS = new Set(['stop', 'ruko', 'roko', 'nillisi', 'niruthu', 'रुको', 'रोको', 'ನಿಲ್ಲಿಸಿ', 'நிறுத்து']);
-const NEGATION = new Set(["don't", 'dont', "don’t", 'not', 'never']);
+const FILLER = new Set(['please', 'now', 'everyone', 'everybody', 'all', 'sab', 'abhi', 'turant', 'jaldi', 'right', 'sabhi', 'सब', 'अभी']);
 
-export function findStopWord(text: string): string | undefined {
+export function findStopWord(text: string, final = true): string | undefined {
   const words = text.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{M}\p{N}'’]+/u).filter(Boolean);
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i]!;
-    if (!STOP_WORDS.has(w)) continue;
-    if (NEGATION.has(words[i - 1] ?? '') || NEGATION.has(words[i - 2] ?? '')) continue;
-    return w;
-  }
-  return undefined;
+  const stops = words.filter(w => STOP_WORDS.has(w));
+  if (!stops.length || words.some(w => !STOP_WORDS.has(w) && !FILLER.has(w))) return undefined;
+  return final || stops.length >= 2 ? stops[0] : undefined;
 }
 
 /** One hold per utterance: after a stop fires, ignore further stop words for this long unless a new utterance began. */

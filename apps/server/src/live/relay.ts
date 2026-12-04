@@ -251,7 +251,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       // Typed words are the worker's own words: they count for the second-ear check like a transcript.
       const typed = msg.text.slice(0, 500);
       void flushUser(s).then(() => record(s, 'person', typed));
-      void voiceStop(s, typed);
+      void voiceStop(s, typed, true);
       s.turnTranscript += ` ${typed}`;
       s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: typed }] }], turnComplete: true });
     }
@@ -259,7 +259,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
 
   async function onGemini(s: LiveSession, m: LiveServerMessage): Promise<void> {
     const sc = m.serverContent;
-    if (sc?.inputTranscription?.text) { s.turnTranscript += sc.inputTranscription.text; s.userBuf = (s.userBuf + sc.inputTranscription.text).slice(0, BUF_MAX); send(s, { t: 'transcript', who: 'user', text: sc.inputTranscription.text }); await voiceStop(s, s.userBuf); }
+    if (sc?.inputTranscription?.text) { s.turnTranscript += sc.inputTranscription.text; s.userBuf = (s.userBuf + sc.inputTranscription.text).slice(0, BUF_MAX); send(s, { t: 'transcript', who: 'user', text: sc.inputTranscription.text }); await voiceStop(s, s.userBuf, false); }
     if (sc?.outputTranscription?.text) { await flushUser(s); s.modelBuf = (s.modelBuf + sc.outputTranscription.text).slice(0, BUF_MAX); send(s, { t: 'transcript', who: 'model', text: sc.outputTranscription.text }); }
     if (sc?.interrupted) { await flushUser(s); await flushModel(s); stats.interrupt(); s.modelTurnStarted = false; send(s, { t: 'interrupted' }); }
     for (const part of sc?.modelTurn?.parts ?? []) {
@@ -359,8 +359,8 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
   }
 
   /** Spoken safety stop: a stop word in what the worker said holds the job at once, through the normal command path, without Gemini. */
-  async function voiceStop(s: LiveSession, text: string): Promise<void> {
-    const word = findStopWord(text);
+  async function voiceStop(s: LiveSession, text: string, final: boolean): Promise<void> {
+    const word = findStopWord(text, final);
     if (!word || s.stopFired || Date.now() - s.lastStopAt < STOP_DEBOUNCE_MS) return;
     s.stopFired = true; s.lastStopAt = Date.now();
     const current = await deps.repo.getOrder(s.orderId).catch(() => undefined);
@@ -382,7 +382,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       for (const o of sessions) if (o !== s && o.orderId === u.orderId) send(o, { t: 'utterance', utterance: u });
     } catch { deps.log({ severity: 'ERROR', event: 'transcript_write_failed', orderId: s.orderId }); }
   }
-  async function flushUser(s: LiveSession, toolCallId?: string): Promise<void> { const t = s.userBuf; s.userBuf = ''; s.stopFired = false; await record(s, 'person', t, toolCallId); }
+  async function flushUser(s: LiveSession, toolCallId?: string): Promise<void> { const t = s.userBuf; s.userBuf = ''; if (t) await voiceStop(s, t, true); s.stopFired = false; await record(s, 'person', t, toolCallId); }
   async function flushModel(s: LiveSession): Promise<void> { const t = s.modelBuf; s.modelBuf = ''; await record(s, 'gemini', t); }
 
   async function runCommand(s: LiveSession, name: string, cmd: { command: Parameters<CommandExecutor>[1]; args: Record<string, unknown> }, key: string, timing?: { toolCallMs?: number; latencyMs?: number }) {

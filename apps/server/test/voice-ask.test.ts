@@ -56,13 +56,18 @@ afterEach(async () => { for (const a of apps.splice(0)) await a.close(); vi.rest
 
 describe('stop word matcher', () => {
   it.each([
-    ['stop', 'stop'], ['Stop!', 'stop'], ['please STOP now', 'stop'], ['ruko', 'ruko'], ['ruko ruko, galat hai', 'ruko'], ['roko ise', 'roko'],
-    ['nillisi', 'nillisi'], ['niruthu da', 'niruthu'], ['रुको', 'रुको'], ['ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲಿಸಿ'], ['நிறுத்து', 'நிறுத்து'], ['no no stop', 'stop'],
-  ])('matches %s', (text, word) => { expect(findStopWord(text)).toBe(word); });
+    ['stop', 'stop'], ['Stop!', 'stop'], ['please STOP now', 'stop'], ['ruko', 'ruko'], ['sab ruko', 'ruko'], ['Roko!', 'roko'],
+    ['nillisi', 'nillisi'], ['niruthu', 'niruthu'], ['रुको', 'रुको'], ['ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲಿಸಿ'], ['நிறுத்து', 'நிறுத்து'], ['stop, stop', 'stop'],
+  ])('matches %s at the end of the utterance', (text, word) => { expect(findStopWord(text, true)).toBe(word); });
   it.each([
-    "don't stop", 'do not stop', 'dont stop the pump', 'never stop', 'stopwatch', 'nonstop', 'stops', 'stopping', 'rukoo', 'unrokoed', '', 'tag is B-12',
-  ])('ignores %j', text => { expect(findStopWord(text)).toBeUndefined(); });
-  it('treats "bus stop" as a stop (documented: only negation is excluded)', () => { expect(findStopWord('bus stop')).toBe('stop'); });
+    "don't stop", 'do not stop', 'dont stop the pump', 'never stop', 'stopwatch', 'nonstop', 'stops', 'stopping', 'rukoo', '', 'tag is B-12',
+    'Ruko, B-12 hai, B-21 nahi.', 'bus stop', 'roko ise', 'ruko ruko, galat hai',
+  ])('ignores %j', text => { expect(findStopWord(text, true)).toBeUndefined(); });
+  it('while speaking, fires only on a repeated stop word', () => {
+    expect(findStopWord('Ruko', false)).toBeUndefined();
+    expect(findStopWord('ruko ruko', false)).toBe('ruko');
+    expect(findStopWord('stop stop stop', false)).toBe('stop');
+  });
 });
 
 describe('spoken safety stop over the relay', () => {
@@ -90,9 +95,16 @@ describe('spoken safety stop over the relay', () => {
     expect(f.events.some(e => e.t === 'stopped')).toBe(false);
     expect((await f.repo.getOrder('WO-1042'))!.holds.filter(h => h.code === 'WORKER_HOLD')).toHaveLength(0);
   });
+  it('a correction that starts with ruko is not a stop; a bare ruko is, at the end of the utterance', async () => {
+    const f = await fixture();
+    await f.say('Ruko,'); await f.say(' B-12 hai, B-21 nahi.'); await f.emit({ serverContent: { turnComplete: true } });
+    expect(f.events.some(e => e.t === 'stopped')).toBe(false);
+    await f.say('Ruko!'); await f.emit({ serverContent: { turnComplete: true } });
+    await vi.waitFor(() => expect(f.events.some(e => e.t === 'stopped')).toBe(true), { interval: 5 });
+  });
   it('only the role that raised it can resume', async () => {
     const f = await fixture();
-    await f.say('stop');
+    await f.say('stop stop');
     await vi.waitFor(() => expect(f.events.some(e => e.t === 'stopped')).toBe(true), { interval: 5 });
     const order = (await f.repo.getOrder('WO-1042'))!;
     const ex = await f.execute('WO-1042', 'resume', {}, { actor: { role: 'checker', userId: 'c', displayName: 'Chitra', via: 'web' }, now: new Date().toISOString(), idempotencyKey: 'k-resume', expectedRevision: order.revision });
