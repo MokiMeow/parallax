@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState } from 'react';
+import { Barcode, Camera, SignOut } from '@phosphor-icons/react';
+import { Brand, Convergence, Holds, Plate, StatusPill, Steps, statusOf } from '../components/ui';
+import { LivePanel } from '../components/LivePanel';
+import { getOrder, loadSession, saveSession, subscribe, type Role } from '../lib/api';
+import { useLive } from '../lib/useLive';
+
+const ORDER = new URLSearchParams(location.search).get('order') ?? 'WO-1042';
+const ROLE_TITLE: Record<string, string> = { field: 'Field technician', checker: 'Checker' };
+
+declare global { interface Window { BarcodeDetector?: new (o: { formats: string[] }) => { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> } } }
+
+export function RoleView({ role }: { role: Role }) {
+  const session = loadSession();
+  const valid = session && session.role === role;
+  const live = useLive(valid ? session.token : undefined, ORDER);
+  const { order, setOrder } = live;
+  const video = useRef<HTMLVideoElement>(null);
+  const [scanning, setScanning] = useState(false);
+  const [manual, setManual] = useState('');
+  const [toast, setToast] = useState('');
+
+  useEffect(() => { void getOrder(ORDER).then(setOrder).catch(() => undefined); return subscribe(o => { if (o.id === ORDER) setOrder(o); }); }, [setOrder]);
+  useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 3200); return () => clearTimeout(t); } return undefined; }, [toast]);
+
+  // QR scan fallback from the live camera (Chrome on Android supports BarcodeDetector).
+  useEffect(() => {
+    if (!scanning || !window.BarcodeDetector || !video.current) return undefined;
+    const det = new window.BarcodeDetector({ formats: ['qr_code', 'code_128'] });
+    const t = setInterval(async () => {
+      const v = video.current; if (!v || !v.videoWidth) return;
+      const codes = await det.detect(v).catch(() => []);
+      const raw = codes[0]?.rawValue; if (!raw) return;
+      const id = raw.replace(/^PARALLAX:/i, '').trim().toUpperCase();
+      live.client.current?.scan(id); setScanning(false); setToast(`Scanned ${id}`);
+    }, 350);
+    return () => clearInterval(t);
+  }, [scanning, live.client]);
+
+  if (!valid) {
+    return (<><div className="topbar"><Brand sub={ROLE_TITLE[role]} /></div><div className="page"><div className="panel panel-b">Please <a href="/">join as {ROLE_TITLE[role]}</a> first.</div></div></>);
+  }
+  const mine = order?.observations[role as 'field' | 'checker']?.asset;
+  const partnerRole = role === 'field' ? 'checker' : 'field';
+  const partner = order?.observations[partnerRole]?.asset;
+  const on = live.state === 'live' || live.state === 'connecting';
+
+  return (
+    <>
+      <div className="topbar">
+        <Brand sub={<><b>{ROLE_TITLE[role]}</b> · {session.displayName}</>} />
+        <div className="grow" />
+        {order ? <><span className="mono muted" style={{ fontSize: 13 }}>{order.id} · rev {order.revision}</span><StatusPill status={statusOf(order)} /></> : null}
+        <button className="btn ghost sm" onClick={() => { live.stop(); saveSession(undefined); location.href = '/'; }} aria-label="Leave"><SignOut size={16} /></button>
+      </div>
+      <div className="page">
+        {order ? (
+          <div className="col" style={{ gap: 6, marginBottom: 14 }}>
+            <div style={{ fontSize: 20, fontWeight: 650, letterSpacing: '-0.01em' }}>{order.title}</div>
+            <div className="muted">{order.task !== order.title ? `${order.task} · ` : ''}{order.site} · approved spare <span className="mono">{order.approvedSku}</span></div>
+          </div>
+        ) : null}
+        <div className="grid-role">
+          <div className="col" style={{ gap: 14 }}>
+            <div className="cam">
+              <video ref={video} playsInline muted />
+              {!on ? <div className="off">Camera starts with the session.<br />Hold the asset tag inside the frame.</div> : null}
+              <div className="reticle"><i /><i /><i /><i /></div>
+              <div className="hint"><span className="rec">{on ? 'Gemini sees 1 frame / s' : 'Camera off'}</span><span>{scanning ? 'Scanning for a label code' : 'Hold the tag steady in the frame'}</span></div>
+            </div>
+            <div className="row" style={{ flexWrap: 'wrap' }}>
+              <button className="btn" disabled={!on} onClick={() => setScanning(s => !s)}><Barcode size={16} />{scanning ? 'Stop scan' : 'Scan label'}</button>
+              <form className="row grow" onSubmit={e => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { live.client.current?.scan(id); setManual(''); setToast(`Entered ${id}`); } }}>
+                <input className="input grow mono" style={{ height: 38, minWidth: 150 }} value={manual} onChange={e => setManual(e.target.value)} placeholder="Or type the tag, e.g. B-12" disabled={!on} />
+                <button className="btn" disabled={!on || !manual.trim()} type="submit">Enter</button>
+              </form>
+              <button className="btn" disabled={!on} onClick={() => live.client.current?.say('Please capture the evidence now: I am showing it to the camera.')}><Camera size={16} />Capture evidence</button>
+            </div>
+            {order ? (
+              <div className="panel">
+                <div className="panel-h">Two views, one asset</div>
+                <div className="panel-b">
+                  <div className="row" style={{ gap: 18, flexWrap: 'wrap', marginBottom: 12 }}>
+                    <div className="col" style={{ gap: 4 }}><span className="label">You see</span><Plate id={mine} size="lg" state={mine ? (mine === order.expectedAsset ? (order.confirmations[role as 'field'] === order.revision ? 'good' : undefined) : 'bad') : undefined} /></div>
+                    <div className="col" style={{ gap: 4 }}><span className="label">{ROLE_TITLE[partnerRole]} sees</span><Plate id={partner} size="lg" state={partner ? (partner === order.expectedAsset ? undefined : 'bad') : undefined} /></div>
+                    <div className="col" style={{ gap: 4 }}><span className="label">Order expects</span><Plate id={order.expectedAsset} size="lg" /></div>
+                  </div>
+                  <Steps o={order} />
+                </div>
+              </div>
+            ) : null}
+          </div>
+          <div className="col" style={{ gap: 14 }}>
+            {order ? <Holds holds={order.holds} /> : null}
+            <LivePanel live={live} onStart={() => void live.start(video.current ?? undefined)} hint={`Say which tag you are at, e.g. "Main B-12 pe hoon". Correct yourself any time.`} />
+            {order ? <div className="panel"><div className="panel-h">Parallax</div><div className="panel-b"><Convergence o={order} compact /></div></div> : null}
+          </div>
+        </div>
+      </div>
+      {toast ? <div className="toast">{toast}</div> : null}
+    </>
+  );
+}
