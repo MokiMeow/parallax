@@ -8,7 +8,7 @@ type Live = ReturnType<typeof useLive>;
 const TOOL_LABEL: Record<string, string> = {
   report_observation: 'Report asset', confirm_asset: 'Confirm asset', request_spare: 'Request spare', record_progress: 'Record progress',
   capture_evidence: 'Capture evidence', submit_for_review: 'Submit for review', hold_job: 'Hold', resume_job: 'Resume',
-  read_back_sku: 'Read back SKU', confirm_reservation: 'Reserve kit', reaffirm_reservation: 'Reaffirm kit', release_reservation: 'Release kit',
+  read_back_sku: 'Read back SKU', recall_conversation: 'Recall words', ask_record: 'Ask the record', confirm_reservation: 'Reserve kit', reaffirm_reservation: 'Reaffirm kit', release_reservation: 'Release kit',
 };
 const s2 = (ms?: number) => (ms === undefined ? '--' : (ms / 1000).toFixed(2));
 
@@ -25,7 +25,7 @@ export function PhoneDock({ live, onStart }: { live: Live; onStart: () => void }
       </button>
       <div className="grow col" style={{ gap: 4, minWidth: 0 }}>
         <span className="label">{state === 'live' ? (levels.speaking ? 'Gemini speaking' : 'Listening') : state === 'connecting' ? 'Connecting' : state === 'error' ? 'Error' : 'Tap to talk'}</span>
-        <div className="dock-line">{state === 'error' ? live.detail : last ? last.text : 'Hindi, English or both. Interrupt any time.'}</div>
+        <div className="dock-line">{state === 'error' ? live.detail : last ? last.text : 'English, Hindi, Kannada or Tamil. Interrupt any time.'}</div>
       </div>
       <Meter level={on ? lvl : 0} active={on} cols={8} rows={5} />
     </div>
@@ -56,7 +56,7 @@ export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => 
           {on ? (levels.speaking ? <Waveform size={30} weight="bold" /> : <Microphone size={30} weight="fill" />) : <Microphone size={30} />}
         </button>
         <div className="grow col" style={{ gap: 10 }}>
-          <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--display)' }}>{on ? (levels.speaking ? 'Talk over it any time. It stops and listens.' : 'Speak naturally. Hindi, English or both.') : 'Tap to start talking'}</div>
+          <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--display)' }}>{on ? (levels.speaking ? 'Talk over it any time. It stops and listens.' : 'Speak naturally. English, Hindi, Kannada or Tamil.') : 'Tap to start talking'}</div>
           <Meter level={on ? lvl : 0} active={on} />
           <div className="muted" style={{ fontSize: 12.5 }}>{state === 'error' ? live.detail : hint}</div>
         </div>

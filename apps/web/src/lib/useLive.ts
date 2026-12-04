@@ -21,6 +21,7 @@ export function useLive(token: string | undefined, orderId: string) {
   const pendingHeard = useRef<ToolItem['heard']>(undefined);
   const pendingVision = useRef<VisionRead | undefined>(undefined);
   const [vision, setVision] = useState<VisionRead | undefined>();
+  const [stopped, setStopped] = useState<{ word?: string; at: number } | undefined>();
 
   const push = (kind: TxItem['kind'], text: string) => setTx(prev => {
     const last = prev.at(-1);
@@ -45,6 +46,9 @@ export function useLive(token: string | undefined, orderId: string) {
         setTools(prev => [{ id: ++seq.current, name: e.name, ok: e.result.ok, code: e.result.code, message: e.result.message, latencyMs: e.latencyMs, heard, camera }, ...prev].slice(0, 30));
         break;
       }
+      case 'stopped':
+        if (e.ok) { setStopped({ word: e.word, at: Date.now() }); push('sys', 'Stopped by voice. The job is on hold.'); } else push('sys', e.message ?? 'The stop could not be recorded.');
+        break;
       case 'error': push('sys', e.message); setDetail(e.message); break;
       case 'reconnecting': push('sys', 'Connection to Gemini dropped. Resuming the same session...'); setState('connecting'); break;
       case 'resumed': push('sys', 'Resumed. Gemini still has the conversation.'); setState('live'); break;
@@ -64,7 +68,7 @@ export function useLive(token: string | undefined, orderId: string) {
   const stop = useCallback(() => { client.current?.stop(); client.current = null; setState('idle'); }, []);
   useEffect(() => () => client.current?.stop(), []);
 
-  return { vision, state, detail, order, setOrder, tx, tools, replyMs, levels, interrupts, start, stop, client };
+  return { stopped, vision, state, detail, order, setOrder, tx, tools, replyMs, levels, interrupts, start, stop, client };
 }
 
 export function pct(values: number[], p: number): number | undefined {

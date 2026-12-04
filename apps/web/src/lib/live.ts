@@ -14,6 +14,7 @@ export type LiveEvent =
   | { t: 'reconnecting'; attempt: number }
   | { t: 'resumed' }
   | { t: 'vision'; ids: string[]; status: 'agrees' | 'disagrees' | 'unreadable' | 'unavailable'; ms?: number }
+  | { t: 'stopped'; ok: boolean; already?: boolean; word?: string; message?: string }
   | { t: 'go_away' };
 
 export interface LiveHandlers {
