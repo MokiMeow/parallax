@@ -1,0 +1,37 @@
+# Promises to judges, and where each one is kept
+
+Every claim in the V8 deck and the Hack2Skill form answers, mapped to the part of the prototype that keeps it.
+Status: TODO, BUILT (code exists), VERIFIED (seen working in the deployed app, with evidence linked).
+
+| # | Promise (source) | Kept by | Status |
+|---|---|---|---|
+| P1 | Separate microphone and camera sessions for the field worker and the checker (form: stack) | `apps/web` /field and /checker, one Gemini Live session each via the Cloud Run relay | TODO |
+| P2 | Gemini Live listens to Hindi-English speech and looks at sampled camera frames (form: idea) | relay forwards 16 kHz PCM + 1 fps JPEG frames; system prompt for code-switching | TODO |
+| P3 | Mismatch pauses the order; Gemini asks for the exact tag (deck 3, 5, 6) | `core` hold on observation mismatch; tool result tells Gemini to ask for the tag held in view | TODO |
+| P4 | A spoken correction resets stale confirmations; both confirm the current revision (deck 3, 4, 6) | `core` revision bump clears confirmations; cross-session state push to the other worker | TODO |
+| P5 | Stores sees the compatible spare, reads back the exact SKU, confirms before one kit is reserved (deck 3, 4, 5) | /stores view + `core` readback gate (exact SKU match, stores role, current revision) | TODO |
+| P6 | Verify compatibility and stock before reserving (deck 4, 8) | `core` reserve checks catalogue + stock in one Firestore transaction | TODO |
+| P7 | Duplicate requests return the existing reservation (deck 8) | idempotency key per tool call + one-reservation-per-order rule | TODO |
+| P8 | Technician records progress or an exception by voice (deck 4, 5) | `record_progress` tool, notes in the job record | TODO |
+| P9 | Part tag and completion photo attached to the current order (deck 4, 8) | frame snapshot to Cloud Storage; Gemini reads the tag; server compares to reserved SKU | TODO |
+| P10 | A mismatch sends the job back for clarification (deck 8) | part tag != reserved SKU -> hold with reason | TODO |
+| P11 | Supervisor in Gemini Enterprise: "Why is this job held?" (deck 9) | ADK agent on Agent Engine, registered in a Gemini Enterprise app, `get_job` / `explain_hold` | TODO |
+| P12 | "Approve closure": show evidence, explicit approval, backend checks role and revision, closure receipt (deck 9) | ADK `approve_closure` -> server `close` transaction -> receipt id | TODO |
+| P13 | Supervisor can return a job with missing evidence (deck 3, 4; form: impact) | ADK `return_job` with reason | TODO |
+| P14 | Close the order and reconcile the reservation in the same transaction; one closeout per order (deck 5, 8) | Firestore transaction: close + consume kit + receipt | TODO |
+| P15 | Wrong SKU, missing evidence or stale revision blocks the write (deck 5, 9) | `core` rules, each with a named test | TODO |
+| P16 | A later asset change holds the reservation for review (deck 5) | asset change after reservation -> reservation HELD_FOR_REVIEW | TODO |
+| P17 | Unclear tag, unavailable stock or missing evidence keeps the order open with a reason the next shift can act on (form: idea) | hold reasons are structured and shown on the handover view | TODO |
+| P18 | If speech or tag stays unclear, ask again or scan the label (deck 6) | scan fallback on /field and /checker (QR/barcode on the label) | TODO |
+| P19 | Incoming shift sees what changed, what was installed, what is still due (deck 10; form: impact) | /board handover view + Gemini Enterprise "handover" question | TODO |
+| P20 | Cloud Run relays Live sessions and validates tool calls (form: stack; deck 7) | `apps/server` on Cloud Run | TODO |
+| P21 | Firestore transactions record each reservation or closeout once (form: stack) | `apps/server` Firestore repo | TODO |
+| P22 | Cloud Storage holds part-tag and completion photos (form: stack; deck 7) | signed upload from the relay | TODO |
+| P23 | Cloud Logging captures holds and handoff timing (form: stack; deck 7) | structured JSON logs + /board metrics | TODO |
+| P24 | Each tool call carries work-order ID, current revision and an idempotency key (deck 8) | relay injects id, revision and key; model never chooses the revision | TODO |
+| P25 | Compare Gemini Live with Chirp 3 streaming on the same clips, frames and rules (form: stack; deck 8, 11) | `bench/` v2: both paths, same rules engine, published results | TODO |
+| P26 | Visible latency (PS02) and an interruption (PS02) | latency chip per tool call (speech end -> tool call -> spoken reply); barge-in shown | TODO |
+| P27 | Action and intervention history (PS02) | audit timeline on /board and in each role view | TODO |
+| P28 | Site staff retain authority; Gemini only proposes (deck 4, 7; form) | every write goes through `core`; consequential writes need a human confirmation | TODO |
+| P29 | Pilot metrics: time to confirm, wrong-part returns, repeat trips, reopened jobs, false holds (deck 10; form: impact) | /board metrics panel computed from the audit log | TODO |
+| P30 | Use a held label because Live samples video at 1 fps (deck 8) | UI prompt "hold the tag in view"; frame shown in the job record | TODO |
