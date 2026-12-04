@@ -62,6 +62,8 @@ interface Line { text: string; blocked: boolean }
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function Demo() {
+  const [wide, setWide] = useState(() => window.innerWidth >= 1100);
+  useEffect(() => { const on = () => setWide(window.innerWidth >= 1100); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
   const [crew, setCrew] = useState('parallax-demo');
   const [admin, setAdmin] = useState(() => sessionStorage.getItem('parallax.admin') ?? '');
   const [delay, setDelay] = useState(4);
@@ -156,6 +158,13 @@ export function Demo() {
   const spot = beat?.pane;
   const cls = (p: Pane) => `dm-pane ${p}${spot ? (spot === p ? ' on' : ' dim') : ''}`;
   const src = (p: Pane) => `/${p}?seat=${p}`;
+
+  if (!wide) return (
+    <div className="dm-narrow">
+      <div>The demo director is built for a desktop screen, at least 1100 px wide.</div>
+      <a className="btn sm" href="/board"><ArrowLeft size={14} />Back to the board</a>
+    </div>
+  );
 
   return (
     <div className="dm">

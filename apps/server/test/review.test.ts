@@ -28,7 +28,7 @@ afterEach(async () => { for (const app of apps.splice(0)) await app.close(); });
 it('W3: forwarded client IPs have independent session rate limits', async () => {
   const { app } = await fixture();
   const request = (ip: string) => app.inject({ method: 'POST', url: '/api/session', headers: { 'x-forwarded-for': ip }, payload: { role: 'field', displayName: 'Worker', crewCode: config.crewCode } });
-  for (let i = 0; i < 10; i++) expect((await request('192.0.2.1')).statusCode).toBe(200);
+  for (let i = 0; i < 30; i++) expect((await request('192.0.2.1')).statusCode).toBe(200);
   expect((await request('192.0.2.1')).statusCode).toBe(429);
   expect((await request('192.0.2.2')).statusCode).toBe(200);
 });

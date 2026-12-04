@@ -11,6 +11,7 @@ import { useLive } from '../lib/useLive';
 const ORDER = new URLSearchParams(location.search).get('order') ?? 'WO-1042';
 const ROLE_TITLE: Record<string, string> = { field: 'Field technician', checker: 'Checker' };
 
+const SCAN_NOTE = 'Scanning needs Chrome on Android. Type the tag instead.';
 declare global { interface Window { BarcodeDetector?: new (o: { formats: string[] }) => { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> } } }
 
 export function RoleView({ role }: { role: Role }) {
@@ -20,6 +21,7 @@ export function RoleView({ role }: { role: Role }) {
   const { order, setOrder } = live;
   const video = useRef<HTMLVideoElement>(null);
   const [scanning, setScanning] = useState(false);
+  const canScan = typeof window !== 'undefined' && !!window.BarcodeDetector;
   const [manual, setManual] = useState('');
   const [toast, setToast] = useState('');
 
@@ -54,7 +56,7 @@ export function RoleView({ role }: { role: Role }) {
         <Brand sub={<><b>{ROLE_TITLE[role]}</b> · {session.displayName}</>} />
         <div className="grow" />
         {order ? <><span className="mono muted desk-only" style={{ fontSize: 13 }}>{order.id} · rev {order.revision}</span><StatusPill status={statusOf(order)} /></> : null}
-        <button className="btn ghost sm" onClick={() => { live.stop(); saveSession(undefined); location.href = '/'; }} aria-label="Leave"><SignOut size={16} /></button>
+        <button className="btn ghost sm" onClick={() => { live.stop(); saveSession(undefined); location.href = '/'; }} aria-label="Leave" title="Leave"><SignOut size={16} /></button>
       </div>
       <div className="page">
         {order ? (
@@ -95,7 +97,8 @@ export function RoleView({ role }: { role: Role }) {
               <div className="hint"><span className="rec"><Led kind={on ? 'on' : 'off'} />{on ? 'Gemini sees 1 frame / s' : 'Camera off'}</span><span>{scanning ? 'Scanning for a label code' : 'Hold the tag steady in the frame'}</span></div>
             </div>
             <div className="row" style={{ flexWrap: 'wrap' }}>
-              <button className="btn" disabled={!on} onClick={() => setScanning(s => !s)}><Barcode size={16} />{scanning ? 'Stop scan' : 'Scan label'}</button>
+              <button className="btn" disabled={!on || !canScan} title={canScan ? undefined : SCAN_NOTE} onClick={() => setScanning(s => !s)}><Barcode size={16} />{scanning ? 'Stop scan' : 'Scan label'}</button>
+              {canScan ? null : <span className="faint" style={{ fontSize: 12 }}>{SCAN_NOTE}</span>}
               <form className="row" style={{ flex: '1 1 280px' }} onSubmit={e => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { live.client.current?.scan(id); setManual(''); setToast(`Entered ${id}`); } }}>
                 <input className="input grow mono" style={{ height: 36, minWidth: 0, flex: 1 }} value={manual} onChange={e => setManual(e.target.value)} placeholder="Or type the tag, e.g. B-12" disabled={!on} />
                 <button className="btn" disabled={!on || !manual.trim()} type="submit">Enter</button>

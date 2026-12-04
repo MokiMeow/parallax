@@ -25,7 +25,7 @@ export function StatusPill({ status }: { status: string }) {
 }
 
 export function Plate({ id, size = 'md', state }: { id?: string; size?: 'sm' | 'md' | 'lg'; state?: 'bad' | 'good' }) {
-  return <span className={`plate ${size} ${id ? state ?? '' : 'empty'}`}>{id ?? '- -'}</span>;
+  return <span className={`plate ${size} ${id ? state ?? '' : 'empty'}`} {...(id ? {} : { role: 'img', 'aria-label': 'No read yet', title: 'No read yet' })}>{id ?? '- -'}</span>;
 }
 
 /** Display name for a user id, taken from the order's own audit trail. */

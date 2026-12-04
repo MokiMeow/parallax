@@ -20,7 +20,7 @@ export function PhoneDock({ live, onStart }: { live: Live; onStart: () => void }
   const last = [...tx].reverse().find(t => t.kind !== 'sys');
   return (
     <div className="dock phone-only">
-      <button className={`orb sm ${on ? (levels.speaking ? 'speaking' : '') : 'off'}`} style={{ ['--lvl' as string]: on ? lvl : 0 }} onClick={() => (on ? live.stop() : onStart())} aria-label={on ? 'Stop session' : 'Start talking'}>
+      <button className={`orb sm ${on ? (levels.speaking ? 'speaking' : '') : 'off'}`} style={{ ['--lvl' as string]: on ? lvl : 0 }} onClick={() => (on ? live.stop() : onStart())} aria-label={on ? 'Stop session' : 'Start talking'} title={on ? 'Stop session' : 'Start talking'}>
         {on ? (levels.speaking ? <Waveform size={24} weight="bold" /> : <Microphone size={24} weight="fill" />) : <Microphone size={24} />}
       </button>
       <div className="grow col" style={{ gap: 4, minWidth: 0 }}>
@@ -51,7 +51,7 @@ export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => 
         <span className={`pill ${state === 'live' ? 'live' : state === 'error' ? 'hold' : 'plain'}`}>{status}</span>
       </div>
       <div className="panel-b row" style={{ gap: 20, alignItems: 'center', paddingTop: 18 }}>
-        <button className={`orb ${on ? (levels.speaking ? 'speaking' : '') : 'off'}`} style={{ ['--lvl' as string]: on ? lvl : 0 }} onClick={() => (on ? live.stop() : onStart())} aria-label={on ? 'Stop session' : 'Start talking'}>
+        <button className={`orb ${on ? (levels.speaking ? 'speaking' : '') : 'off'}`} style={{ ['--lvl' as string]: on ? lvl : 0 }} onClick={() => (on ? live.stop() : onStart())} aria-label={on ? 'Stop session' : 'Start talking'} title={on ? 'Stop session' : 'Start talking'}>
           {on ? <span className="ring" /> : null}
           {on ? (levels.speaking ? <Waveform size={30} weight="bold" /> : <Microphone size={30} weight="fill" />) : <Microphone size={30} />}
         </button>
@@ -87,7 +87,7 @@ export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => 
       {on ? (
         <form className="row" style={{ padding: '0 16px 14px' }} onSubmit={e => { e.preventDefault(); if (text.trim()) { live.client.current?.say(text.trim()); setText(''); } }}>
           <input className="input grow" style={{ height: 36 }} value={text} onChange={e => setText(e.target.value)} placeholder="Too loud? Type to Gemini instead" />
-          <button className="btn sm" style={{ height: 38, width: 38, padding: 0 }} type="submit" aria-label="Send"><PaperPlaneRight size={14} /></button>
+          <button className="btn sm" style={{ height: 38, width: 38, padding: 0 }} type="submit" aria-label="Send" title="Send"><PaperPlaneRight size={14} /></button>
         </form>
       ) : null}
       {tools.length ? (

@@ -33,7 +33,7 @@ export function Stores() {
       <div className="topbar">
         <Brand sub={<><b>Stores</b> · {session!.displayName}</>} />
         <div className="grow" />
-        <button className="btn ghost sm" onClick={() => { live.stop(); saveSession(undefined); location.href = '/'; }} aria-label="Leave"><SignOut size={16} /></button>
+        <button className="btn ghost sm" onClick={() => { live.stop(); saveSession(undefined); location.href = '/'; }} aria-label="Leave" title="Leave"><SignOut size={16} /></button>
       </div>
       <div className="page">
         <div className="col" style={{ gap: 6, marginBottom: 14 }}>

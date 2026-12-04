@@ -82,7 +82,8 @@ export async function createApp(options: AppOptions) {
     const response = await execute(idOf(req), body.command as CommandName, body.args, { actor, now: new Date(now()).toISOString(), idempotencyKey: body.idempotencyKey, expectedRevision: body.expectedRevision });
     return { result: response.result, order: response.order };
   };
-  app.post('/api/session', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async req => ({ token: issueSession(sessionSchema.parse(req.body), config, now()) }));
+  // 30 per minute per IP: the demo director joins 3 seats per load, and retakes would hit a limit of 10.
+  app.post('/api/session', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async req => ({ token: issueSession(sessionSchema.parse(req.body), config, now()) }));
   // Liveness for Cloud Run probes and the DEPLOY runbook. No state, no auth, no data.
   app.get('/healthz', async () => ({ ok: true }));
   app.get('/api/orders', summaries);

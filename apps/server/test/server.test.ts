@@ -94,7 +94,7 @@ describe('Fastify API with MemoryRepo', () => {
   });
   it('rate limits session issuance and never echoes sensitive request values in errors', async () => {
     const { app } = await fixture(); let status = 0;
-    for (let i=0; i<11; i++) {
+    for (let i=0; i<31; i++) {
       const response = await app.inject({ method: 'POST', url: '/api/session', payload: { role: 'field', displayName: 'f', crewCode: 'private-test-value' } });
       expect(response.body).not.toContain('private-test-value'); status = response.statusCode;
     }

@@ -148,9 +148,9 @@ function Group({ title, orders, sel, onSel, need }: { title: string; orders: Wor
         const st = statusOf(x);
         const icon = st === 'on_hold' ? <WarningCircle size={16} weight="fill" color="var(--hold)" /> : st === 'closed' ? <CheckCircle size={16} weight="fill" color="var(--ok)" /> : st === 'awaiting_review' ? <ShieldCheck size={16} color="var(--accent)" /> : st === 'verifying' ? <CircleDashed size={16} color="var(--muted)" /> : <SpinnerGap size={16} color="var(--accent)" />;
         return (
-          <button key={x.id} className={`order-li ${x.id === sel ? 'on' : ''}`} onClick={() => onSel(x.id)} title={x.holds[0]?.message ?? x.title}>
+          <button key={x.id} className={`order-li ${x.id === sel ? 'on' : ''}`} onClick={() => onSel(x.id)} title={`${x.id} · ${x.expectedAsset} · ${x.title}${x.holds[0] ? ` · ${x.holds[0].message}` : ''}`}>
             {icon}
-            <span className="t">{x.title}</span>
+            <span className="t"><b className="mono">{x.expectedAsset}</b> {x.title}</span>
             <span className="when">{hhmm(x.audit.at(-1)?.at)}</span>
             <span className="id">{x.id}{x.holds[0] ? <span style={{ color: 'var(--hold-ink)', fontFamily: 'var(--sans)' }}> · {x.holds[0].code.replaceAll('_', ' ').toLowerCase()}</span> : null}</span>
           </button>
@@ -165,7 +165,7 @@ function Stat({ k, v, digits = 0, unit, h, none, bad }: { k: string; v?: number;
   return (
     <div className={`stat ${bad ? 'bad' : ''}`}>
       <div className="k">{k}</div>
-      {v === undefined ? <div className="v none">–</div> : <div className="v">{n.toFixed(digits)}{unit ? <span className="u">{unit}</span> : null}</div>}
+      {v === undefined ? <div className="v none">–</div> : digits === 1 && unit === 's' && v < 0.1 ? <div className="v" style={{ fontSize: 22 }}>under 0.1<span className="u"> s</span></div> : <div className="v">{n.toFixed(digits)}{unit ? <span className="u">{unit}</span> : null}</div>}
       <div className="h">{v === undefined ? none : h ?? ' '}</div>
     </div>
   );
