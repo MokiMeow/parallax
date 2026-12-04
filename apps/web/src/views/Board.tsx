@@ -69,12 +69,12 @@ export function Board() {
             ) : <div className="panel panel-b span-8 row-2 muted">Loading orders…</div>}
 
             <div className="span-4 row-2 kpis">
-              <Kpi k="Time to confirm asset" corner="P50"><DotNum value={ttc} digits={ttc !== undefined && ttc < 10 ? 1 : 0} unit="s" size={44} /></Kpi>
-              <Kpi k="Voice to action" corner="P50"><DotNum value={secs(ov?.toolCallLatencyMs.p50)} digits={2} unit="s" size={44} /></Kpi>
+              <Kpi k="Time to confirm asset" corner="P50" empty={ttc === undefined ? 'After both workers confirm' : undefined}><DotNum value={ttc} digits={ttc !== undefined && ttc < 10 ? 1 : 0} unit="s" size={44} /></Kpi>
+              <Kpi k="Voice to action" corner="P50" empty={secs(ov?.toolCallLatencyMs.p50) === undefined ? 'After the first spoken action' : undefined}><DotNum value={secs(ov?.toolCallLatencyMs.p50)} digits={2} unit="s" size={44} /></Kpi>
               <Kpi k="Wrong spares stopped" corner="SAFETY"><DotNum value={ov?.wrongSpareBlocks ?? 0} size={44} /><Seg n={8} filled={ov?.wrongSpareBlocks ?? 0} /></Kpi>
               <Kpi k="Readback mismatches caught" corner="STORES"><DotNum value={ov?.readbackMismatches ?? 0} size={44} /><Seg n={8} filled={ov?.readbackMismatches ?? 0} /></Kpi>
               <Kpi k="Jobs returned for evidence" corner="REVIEW"><DotNum value={ov?.returnedJobs ?? 0} size={44} /><Seg n={8} filled={ov?.returnedJobs ?? 0} /></Kpi>
-              <Kpi k={`Second-ear blocks · false holds ${ov?.falseHolds ?? 0}`} corner="VOICE"><DotNum value={heardBlocks} size={44} /><Seg n={8} filled={heardBlocks} /></Kpi>
+              <Kpi k="Second-ear blocks" sub={`False holds ${ov?.falseHolds ?? 0}`} corner="VOICE"><DotNum value={heardBlocks} size={44} /><Seg n={8} filled={heardBlocks} /></Kpi>
             </div>
 
             {o ? (<>
@@ -146,12 +146,12 @@ export function Board() {
   );
 }
 
-function Kpi({ k, corner, children }: { k: string; corner: string; children: ReactNode }) {
+function Kpi({ k, corner, children, empty, sub }: { k: string; corner: string; children: ReactNode; empty?: string; sub?: string }) {
   return (
     <div className="panel scan kpi">
       <span className="corner">{corner}</span>
-      <div className="col" style={{ gap: 10 }}>{children}</div>
-      <div className="k">{k}</div>
+      {empty ? <div className="kpi-empty"><Led kind="off" />{empty}</div> : <div className="col" style={{ gap: 10 }}>{children}</div>}
+      <div className="k">{k}{sub ? <span className="faint" style={{ display: 'block', fontSize: 11.5, marginTop: 2 }}>{sub}</span> : null}</div>
     </div>
   );
 }

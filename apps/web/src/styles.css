@@ -241,6 +241,7 @@ a { color: inherit; }
 }
 @media (max-width: 600px) { .clock { display: none; } }
 .phone-only { display: none; }
+.kpi-empty { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); min-height: 44px; }
 .vision { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: rgba(0,0,0,.78); border: 1px solid var(--line3); backdrop-filter: blur(8px); animation: enter .35s var(--out) both; white-space: nowrap; }
 .vision b { color: var(--display); font-size: 14px; }
 .vision.agrees { border-color: rgba(61,220,132,.55); } .vision.agrees b { color: var(--ok); }
