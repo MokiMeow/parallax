@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Barcode, Camera, SignOut } from '@phosphor-icons/react';
 import { Brand, Convergence, Holds, Plate, StatusPill, Steps, statusOf } from '../components/ui';
 import { LivePanel } from '../components/LivePanel';
+import { Led } from '../components/instrument';
 import { getOrder, loadSession, saveSession, subscribe, type Role } from '../lib/api';
 import { useLive } from '../lib/useLive';
 
@@ -56,7 +57,7 @@ export function RoleView({ role }: { role: Role }) {
       <div className="page">
         {order ? (
           <div className="col" style={{ gap: 6, marginBottom: 14 }}>
-            <div style={{ fontSize: 20, fontWeight: 650, letterSpacing: '-0.01em' }}>{order.title}</div>
+            <div style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--display)' }}>{order.title}</div>
             <div className="muted">{order.task !== order.title ? `${order.task} · ` : ''}{order.site} · approved spare <span className="mono">{order.approvedSku}</span></div>
           </div>
         ) : null}
@@ -65,13 +66,15 @@ export function RoleView({ role }: { role: Role }) {
             <div className="cam">
               <video ref={video} playsInline muted />
               {!on ? <div className="off">Camera starts with the session.<br />Hold the asset tag inside the frame.</div> : null}
+              <div className="grid" />
               <div className="reticle"><i /><i /><i /><i /></div>
-              <div className="hint"><span className="rec">{on ? 'Gemini sees 1 frame / s' : 'Camera off'}</span><span>{scanning ? 'Scanning for a label code' : 'Hold the tag steady in the frame'}</span></div>
+              <div className="top"><span>{ROLE_TITLE[role]?.toUpperCase()} · CAM 01</span><span>{order?.id ?? ''} · REV {order?.revision ?? '-'}</span></div>
+              <div className="hint"><span className="rec"><Led kind={on ? 'on' : 'off'} />{on ? 'Gemini sees 1 frame / s' : 'Camera off'}</span><span>{scanning ? 'Scanning for a label code' : 'Hold the tag steady in the frame'}</span></div>
             </div>
             <div className="row" style={{ flexWrap: 'wrap' }}>
               <button className="btn" disabled={!on} onClick={() => setScanning(s => !s)}><Barcode size={16} />{scanning ? 'Stop scan' : 'Scan label'}</button>
-              <form className="row grow" onSubmit={e => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { live.client.current?.scan(id); setManual(''); setToast(`Entered ${id}`); } }}>
-                <input className="input grow mono" style={{ height: 38, minWidth: 150 }} value={manual} onChange={e => setManual(e.target.value)} placeholder="Or type the tag, e.g. B-12" disabled={!on} />
+              <form className="row" style={{ flex: '1 1 280px' }} onSubmit={e => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { live.client.current?.scan(id); setManual(''); setToast(`Entered ${id}`); } }}>
+                <input className="input grow mono" style={{ height: 38, minWidth: 0, flex: 1, borderRadius: 999 }} value={manual} onChange={e => setManual(e.target.value)} placeholder="Or type the tag, e.g. B-12" disabled={!on} />
                 <button className="btn" disabled={!on || !manual.trim()} type="submit">Enter</button>
               </form>
               <button className="btn" disabled={!on} onClick={() => live.client.current?.say('Please capture the evidence now: I am showing it to the camera.')}><Camera size={16} />Capture evidence</button>

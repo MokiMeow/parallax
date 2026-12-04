@@ -3,11 +3,12 @@ import {
   Broadcast, CheckCircle, ClipboardText, Eye, HandPalm, Package, Prohibit, Scan, SealCheck, ShieldCheck, User, Warning, Waveform,
 } from '@phosphor-icons/react';
 import type { AuditEvent, Hold, WorkOrder } from '../lib/api';
+import { Led } from './instrument';
 
 export function Brand({ sub }: { sub?: ReactNode }) {
   return (
     <a className="brand" href="/">
-      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden><path d="M5 8 L16 24 L27 8" fill="none" stroke="#8e98a2" strokeWidth="2.6" strokeLinecap="round" /><circle cx="16" cy="24" r="3.6" fill="#2f80ff" /></svg>
+      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden><path d="M5 8 L16 24 L27 8" fill="none" stroke="#9a9a9a" strokeWidth="2.4" strokeLinecap="round" /><circle cx="16" cy="24" r="3.6" fill="#fff" /></svg>
       <span>Parallax</span>
       {sub ? <span className="crumb">/ {sub}</span> : null}
     </a>
@@ -25,6 +26,11 @@ export function StatusPill({ status }: { status: string }) {
 
 export function Plate({ id, size = 'md', state }: { id?: string; size?: 'sm' | 'md' | 'lg'; state?: 'bad' | 'good' }) {
   return <span className={`plate ${size} ${id ? state ?? '' : 'empty'}`}>{id ?? '- -'}</span>;
+}
+
+/** Display name for a user id, taken from the order's own audit trail. */
+export function who(o: WorkOrder, userId: string): string {
+  return o.audit.find(e => e.actor.userId === userId)?.actor.displayName ?? (userId.length > 16 ? 'unknown user' : userId);
 }
 
 export function statusOf(o: WorkOrder): string {
@@ -52,9 +58,9 @@ export function Steps({ o }: { o: WorkOrder }) {
     <div className="steps">
       {names.map((n, i) => (
         <div key={n} className={`step ${done[i] ? 'done' : blocked[i] ? 'blocked' : i === now ? 'now' : ''}`}>
+          <div className="bar" />
           <div className="n">{String(i + 1).padStart(2, '0')}</div>
           <div className="s">{n}</div>
-          <div className="bar" />
         </div>
       ))}
     </div>
@@ -67,7 +73,7 @@ export function Holds({ holds }: { holds: Hold[] }) {
     <div className="col" style={{ gap: 8 }}>
       {holds.map((h, i) => (
         <div className="hold-card" key={`${h.code}-${i}`}>
-          <div className="code">{h.code.replaceAll('_', ' ')}</div>
+          <div className="code"><Led kind="hold" />{h.code.replaceAll('_', ' ')}</div>
           <div className="msg">{h.message}</div>
           <div className="next">Next: {h.nextStep}</div>
         </div>
@@ -83,14 +89,16 @@ export function Convergence({ o, compact }: { o: WorkOrder; compact?: boolean })
   const fConf = o.confirmations.field === o.revision; const cConf = o.confirmations.checker === o.revision;
   const W = 440; const H = compact ? 150 : 190; const midY = H / 2;
   const target = (ok: boolean | undefined, side: -1 | 1) => (ok ? midY : midY + side * (H * 0.36));
-  const col = (obs: string | undefined, ok: boolean, conf: boolean) => (!obs ? '#3a434c' : ok ? (conf ? '#2fd27a' : '#c9ced3') : '#ff5247');
+  const col = (obs: string | undefined, ok: boolean, conf: boolean) => (!obs ? '#333' : ok ? (conf ? '#3ddc84' : '#d0d0d0') : '#ff3b30');
   const lane = (y0: number, y1: number) => `M 0 ${y0} C 130 ${y0}, 200 ${y1}, 330 ${y1}`;
   return (
     <div style={{ position: 'relative' }}>
       <svg className="conv" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H, marginLeft: 150, width: 'calc(100% - 150px)' }} role="img" aria-label={`Field sees ${f ?? 'nothing'}, checker sees ${c ?? 'nothing'}, order expects ${e}`}>
         <path className="lane" vectorEffect="non-scaling-stroke" d={lane(midY - H * 0.32, target(f ? fOk : undefined, -1))} stroke={col(f, fOk, fConf)} strokeDasharray={f ? undefined : '4 5'} />
         <path className="lane" vectorEffect="non-scaling-stroke" d={lane(midY + H * 0.32, target(c ? cOk : undefined, 1))} stroke={col(c, cOk, cConf)} strokeDasharray={c ? undefined : '4 5'} />
-        <ellipse cx={330} cy={midY} rx={(fOk && cOk ? 7 : 5) * 0.55} ry={fOk && cOk ? 7 : 5} fill={fOk && cOk ? (fConf && cConf ? '#2fd27a' : '#c9ced3') : '#5d6670'} />
+        {f ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(midY - H * 0.32, target(fOk, -1))} stroke="#000" opacity={0.55} /> : null}
+        {c ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(midY + H * 0.32, target(cOk, 1))} stroke="#000" opacity={0.55} /> : null}
+        <ellipse cx={330} cy={midY} rx={(fOk && cOk ? 7 : 5) * 0.55} ry={fOk && cOk ? 7 : 5} fill={fOk && cOk ? (fConf && cConf ? '#3ddc84' : '#fff') : '#444'} />
       </svg>
       <div style={{ position: 'absolute', left: 0, top: `calc(${((midY - H * 0.32) / H) * 100}% - 15px)` }} className="row"><Lens who="Field" id={f} ok={fOk} conf={fConf} /></div>
       <div style={{ position: 'absolute', left: 0, top: `calc(${((midY + H * 0.32) / H) * 100}% - 15px)` }} className="row"><Lens who="Checker" id={c} ok={cOk} conf={cConf} /></div>
@@ -106,7 +114,7 @@ function Lens({ who, id, ok, conf }: { who: string; id?: string; ok: boolean; co
     <span className="row" style={{ gap: 6 }}>
       <span className="label" style={{ width: 66 }}>{who}</span>
       <Plate id={id} size="sm" state={id ? (ok ? (conf ? 'good' : undefined) : 'bad') : undefined} />
-      {conf ? <SealCheck size={16} weight="fill" color="#2fd27a" aria-label="confirmed" /> : null}
+      {conf ? <SealCheck size={16} weight="fill" color="#3ddc84" aria-label="confirmed" /> : null}
     </span>
   );
 }

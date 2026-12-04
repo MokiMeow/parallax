@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Ear, Microphone, MicrophoneSlash, PaperPlaneRight, Stop, Waveform, X } from '@phosphor-icons/react';
 import { pct, type useLive } from '../lib/useLive';
+import { Led, Meter, Typewriter } from './instrument';
 
 type Live = ReturnType<typeof useLive>;
 const TOOL_LABEL: Record<string, string> = {
@@ -8,6 +9,7 @@ const TOOL_LABEL: Record<string, string> = {
   capture_evidence: 'Capture evidence', submit_for_review: 'Submit for review', hold_job: 'Hold', resume_job: 'Resume',
   read_back_sku: 'Read back SKU', confirm_reservation: 'Reserve kit', reaffirm_reservation: 'Reaffirm kit', release_reservation: 'Release kit',
 };
+const s2 = (ms?: number) => (ms === undefined ? '--' : (ms / 1000).toFixed(2));
 
 export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => void; hint: string }) {
   const { state, levels, tx, tools, replyMs, interrupts } = live;
@@ -18,28 +20,24 @@ export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => 
   useEffect(() => { txRef.current?.scrollTo({ top: txRef.current.scrollHeight }); }, [tx]);
   const lvl = Math.min(1, (levels.speaking ? levels.spk : levels.mic) * 2.2);
   const toolMs = tools.map(t => t.latencyMs).filter((v): v is number => typeof v === 'number');
-  const p50 = pct(replyMs, 50); const p95 = pct(replyMs, 95); const t50 = pct(toolMs, 50);
+  const status = state === 'live' ? (levels.speaking ? 'Gemini speaking' : 'Listening') : state === 'connecting' ? 'Connecting' : state === 'error' ? 'Error' : 'Standby';
 
   return (
-    <div className="panel">
+    <div className="panel scan">
       <div className="panel-h">
-        <Waveform size={14} /> Gemini Live
+        <Waveform size={13} /> Gemini Live
         <div className="grow" />
-        <span className={`pill ${state === 'live' ? 'live' : state === 'error' ? 'hold' : ''}`}>{state === 'live' ? (levels.speaking ? 'Speaking' : 'Listening') : state === 'connecting' ? 'Connecting' : state === 'error' ? 'Error' : 'Off'}</span>
+        <span className={`pill ${state === 'live' ? 'live' : state === 'error' ? 'hold' : 'plain'}`}>{status}</span>
       </div>
-      <div className="panel-b row" style={{ gap: 16, alignItems: 'center' }}>
+      <div className="panel-b row" style={{ gap: 20, alignItems: 'center', paddingTop: 18 }}>
         <button className={`orb ${on ? (levels.speaking ? 'speaking' : '') : 'off'}`} style={{ ['--lvl' as string]: on ? lvl : 0 }} onClick={() => (on ? live.stop() : onStart())} aria-label={on ? 'Stop session' : 'Start talking'}>
+          {on ? <span className="ring" /> : null}
           {on ? (levels.speaking ? <Waveform size={30} weight="bold" /> : <Microphone size={30} weight="fill" />) : <Microphone size={30} />}
         </button>
-        <div className="grow col" style={{ gap: 6 }}>
-          <div style={{ fontWeight: 600 }}>{on ? (levels.speaking ? 'Gemini is speaking. Talk over it any time.' : 'Listening. Speak naturally, any language.') : 'Tap to start talking'}</div>
-          <div className="muted" style={{ fontSize: 13 }}>{state === 'error' ? live.detail : hint}</div>
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            <span className="chip accent" title="End of your speech to first Gemini audio">reply p50 {p50 !== undefined ? `${(p50 / 1000).toFixed(2)} s` : '-'}</span>
-            <span className="chip" title="95th percentile reply latency">p95 {p95 !== undefined ? `${(p95 / 1000).toFixed(2)} s` : '-'}</span>
-            <span className="chip" title="End of speech to validated tool call">action p50 {t50 !== undefined ? `${(t50 / 1000).toFixed(2)} s` : '-'}</span>
-            {interrupts ? <span className="chip">{interrupts} interruption{interrupts > 1 ? 's' : ''}</span> : null}
-          </div>
+        <div className="grow col" style={{ gap: 10 }}>
+          <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--display)' }}>{on ? (levels.speaking ? 'Talk over it any time. It stops and listens.' : 'Speak naturally. Hindi, English or both.') : 'Tap to start talking'}</div>
+          <Meter level={on ? lvl : 0} active={on} />
+          <div className="muted" style={{ fontSize: 12.5 }}>{state === 'error' ? live.detail : hint}</div>
         </div>
         {on ? (
           <div className="col" style={{ gap: 6 }}>
@@ -48,36 +46,49 @@ export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => 
           </div>
         ) : null}
       </div>
-      <div className="sep" style={{ margin: 0 }} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
+        {[
+          ['Reply p50', s2(pct(replyMs, 50)), 's', 'End of your speech to first Gemini audio'],
+          ['Reply p95', s2(pct(replyMs, 95)), 's', '95th percentile reply latency'],
+          ['Action p50', s2(pct(toolMs, 50)), 's', 'End of speech to a validated, committed action'],
+          ['Barge-ins', String(interrupts), '', 'Times you interrupted Gemini mid-sentence'],
+        ].map(([k, v, u, title], i) => (
+          <div key={k} title={title} style={{ padding: '10px 14px', borderLeft: i ? '1px solid var(--line)' : undefined }}>
+            <div className="label">{k}</div>
+            <div className="dotnum" style={{ fontSize: 24, marginTop: 6 }}>{v}{u && v !== '--' ? <span className="u">{u}</span> : null}</div>
+          </div>
+        ))}
+      </div>
       <div className="tx" ref={txRef} aria-live="polite">
-        {tx.length === 0 ? <div className="sys">Conversation appears here, in the language spoken.</div> : null}
-        {tx.map(t => <div key={t.id} className={t.kind}>{t.text}</div>)}
+        {tx.length === 0 ? <div className="sys">Conversation appears here, in the language spoken</div> : null}
+        {tx.map(t => (t.kind === 'g' ? <div key={t.id} className="g"><Typewriter text={t.text} /></div> : <div key={t.id} className={t.kind}>{t.text}</div>))}
       </div>
       {on ? (
-        <form className="row" style={{ padding: '0 14px 12px' }} onSubmit={e => { e.preventDefault(); if (text.trim()) { live.client.current?.say(text.trim()); setText(''); } }}>
-          <input className="input grow" style={{ height: 36 }} value={text} onChange={e => setText(e.target.value)} placeholder="Too loud? Type to Gemini instead" />
-          <button className="btn sm" type="submit" aria-label="Send"><PaperPlaneRight size={14} /></button>
+        <form className="row" style={{ padding: '0 16px 14px' }} onSubmit={e => { e.preventDefault(); if (text.trim()) { live.client.current?.say(text.trim()); setText(''); } }}>
+          <input className="input grow" style={{ height: 38, borderRadius: 999 }} value={text} onChange={e => setText(e.target.value)} placeholder="Too loud? Type to Gemini instead" />
+          <button className="btn sm" style={{ height: 38, width: 38, padding: 0 }} type="submit" aria-label="Send"><PaperPlaneRight size={14} /></button>
         </form>
       ) : null}
       {tools.length ? (
         <>
-          <div className="panel-h" style={{ borderTop: '1px solid var(--line)' }}>Proposed actions · checked by Parallax</div>
+          <div className="panel-h" style={{ borderTop: '1px solid var(--line)', paddingBottom: 12 }}>Gemini proposed · Parallax checked<div className="grow" /><span>{tools.filter(t => !t.ok).length} blocked</span></div>
           <div className="feed">
             {tools.map(t => (
               <div key={t.id} className={`feed-i ${t.ok ? 'good' : 'bad'}`}>
-                <div className="ic">{t.ok ? <Check size={13} weight="bold" /> : <X size={13} weight="bold" />}</div>
+                <div className="ic">{t.ok ? <Check size={12} weight="bold" /> : <X size={12} weight="bold" />}</div>
                 <div className="grow">
-                  <div className="t">{TOOL_LABEL[t.name] ?? t.name} <span className={`chip ${t.ok ? 'ok' : 'hold'}`} style={{ marginLeft: 6 }}>{t.code}</span></div>
+                  <div className="t row" style={{ gap: 8 }}>{TOOL_LABEL[t.name] ?? t.name}<span className={`chip ${t.ok ? 'ok' : 'hold'}`}>{t.code}</span></div>
                   <div className="m">{t.message}</div>
                   {t.heard && t.heard.status !== 'no_id_heard' ? (
-                    <div className="row" style={{ marginTop: 6, gap: 6, fontSize: 12 }}>
+                    <div className="row" style={{ marginTop: 7, gap: 7, fontSize: 12 }}>
                       <Ear size={14} color={t.heard.status === 'agrees' ? 'var(--ok)' : 'var(--hold)'} />
-                      <span className="muted">Heard</span> <span className="mono">{t.heard.heard.join(' → ')}</span>
-                      <span className="muted">· Gemini proposed</span> <span className="mono">{t.heard.arg}</span>
+                      <span className="label">Heard</span><span className="mono">{t.heard.heard.join(' > ')}</span>
+                      <span className="label">Proposed</span><span className="mono" style={t.heard.status === 'agrees' ? undefined : { color: 'var(--hold)' }}>{t.heard.arg}</span>
+                      {t.heard.status === 'agrees' ? <Led kind="ok" /> : <Led kind="hold" />}
                     </div>
                   ) : null}
                 </div>
-                {t.latencyMs !== undefined ? <span className="chip accent">{(t.latencyMs / 1000).toFixed(2)} s</span> : null}
+                {t.latencyMs !== undefined ? <span className="mono faint" style={{ fontSize: 11 }}>{(t.latencyMs / 1000).toFixed(2)} s</span> : null}
               </div>
             ))}
           </div>
