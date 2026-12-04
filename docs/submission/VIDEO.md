@@ -20,3 +20,4 @@ Rules for the cut
 - Keep one interruption on camera (PS02 asks for it).
 - If Gemini mishears on a take, keep it if the second ear catches it: that is the product working.
 - No music over speech; a low bed only on the intro and outro.
+- Optional beat (only if it was checked against real Gemini first): on the Handover tab press play for the spoken Hindi note, or ask the checker "B-12 pe stores ne kya bola tha?" and show Gemini quoting the Conversation panel. Both are built and unit tested; neither is verified on real Gemini yet. Cut it if it does not work on the take.

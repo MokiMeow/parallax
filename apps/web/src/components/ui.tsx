@@ -8,7 +8,7 @@ import { Led } from './instrument';
 export function Brand({ sub }: { sub?: ReactNode }) {
   return (
     <a className="brand" href="/">
-      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden><path d="M5 7 L16 23 L27 7" fill="none" stroke="#0e1116" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="16" cy="24" r="4" fill="#2b6bff" /></svg>
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="8" fill="#0e1116" /><circle cx="12.5" cy="16" r="7.5" fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="2" /><circle cx="19.5" cy="16" r="7.5" fill="none" stroke="#fff" strokeWidth="2" /><path d="M16 9.37 A7.5 7.5 0 0 1 16 22.63 A7.5 7.5 0 0 1 16 9.37 Z" fill="#2b6bff" /></svg>
       <span>Parallax</span>
       {sub ? <span className="crumb">/ {sub}</span> : null}
     </a>

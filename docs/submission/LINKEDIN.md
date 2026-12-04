@@ -18,6 +18,8 @@ What I learned building it: the model is good, and still wrong in ways that matt
 
 Result in the benchmark sandbox: 0 unintended writes in 48 trials, about 1.1 s from end of speech to a checked action.
 
+Also in the build: Gemini can quote what each person said earlier on an order (read-only, and quotes are treated as records, never as instructions), the shift handover can be played aloud, and a dropped Live session resumes instead of restarting. [Keep this paragraph only after these three have been run against real Gemini. They are unit tested, not yet verified live.]
+
 Built with Gemini Live, Gemini Flash (camera tag reading and a Hindi or English shift handover), the Agent Development Kit and Gemini Enterprise.
 
 Thanks to Hack2Skill, YourStory and Google Cloud India.

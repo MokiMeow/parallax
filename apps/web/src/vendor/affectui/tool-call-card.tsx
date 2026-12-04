@@ -1,4 +1,4 @@
-// From affectUI (https://www.affectui.com/components/tool-call-card), free tier, MIT licence. Changed: the error label reads "Blocked" instead of "Failed".
+// From affectUI (https://www.affectui.com/components/tool-call-card), free tier, MIT licence. Changed: the error label reads "Blocked" instead of "Failed"; stroke styling applies only to the default wrench icon, so filled icons render; name and summary wrap on narrow cards.
 // @ts-nocheck: upstream file, kept byte-identical; our stricter tsconfig flags its optional-prop typing.
 "use client";
 
@@ -405,7 +405,7 @@ function Chevron() {
 
 function WrenchIcon() {
   return (
-    <svg viewBox="0 0 16 16">
+    <svg className="ui-tcl__wrench" viewBox="0 0 16 16">
       <path d="M10.2 2.4a3.5 3.5 0 0 0-4.3 4.6L2.6 10.3a1.4 1.4 0 0 0 2 2L7.9 9a3.5 3.5 0 0 0 4.6-4.3l-2 2-1.6-.4-.4-1.6 1.7-2.3Z" />
     </svg>
   );
@@ -608,18 +608,20 @@ const css = /* css */ `
   box-shadow: inset 0 0 0 1px var(--ui-tcl-line);
   color: var(--ui-tcl-ink);
 }
-.ui-tcl__icon > svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ui-tcl__icon > svg { width: 14px; height: 14px; }
+.ui-tcl__wrench { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 
 .ui-tcl__main {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   flex: 1;
   min-width: 0;
 }
 .ui-tcl__name {
   flex: 0 1 auto;
-  max-width: 55%;
+  max-width: 100%;
   overflow: hidden;
   color: var(--ui-tcl-ink);
   font-family: var(--ui-tcl-mono);
@@ -630,7 +632,7 @@ const css = /* css */ `
   white-space: nowrap;
 }
 .ui-tcl__summary {
-  flex: 1 1 0;
+  flex: 1 1 150px;
   min-width: 0;
   overflow: hidden;
   color: var(--ui-tcl-text);

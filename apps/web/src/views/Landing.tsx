@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowsClockwise, SpeakerHigh, ArrowRight, Binoculars, Camera, ChatCircleText, CheckCircle, ClockCounterClockwise, Ear, Eye, HardHat, Lightning, Microphone, Monitor, Package, ShieldCheck, Sparkle, Waveform } from '@phosphor-icons/react';
+import { BatteryFull, CellSignalFull, WifiHigh, ArrowsClockwise, SpeakerHigh, ArrowRight, Binoculars, Camera, ChatCircleText, CheckCircle, ClockCounterClockwise, Ear, Eye, HardHat, Lightning, Microphone, Monitor, Package, ShieldCheck, Sparkle, Waveform } from '@phosphor-icons/react';
 import { Brand, Plate } from '../components/ui';
 import { Led } from '../components/instrument';
 import { ToolCallCard } from '../vendor/affectui/tool-call-card';
@@ -25,15 +25,28 @@ function Wave({ on }: { on?: boolean }) {
 
 function Phone({ who, role, side, beat }: { who: string; role: string; side: Side; beat: number }) {
   return (
-    <div className="phone">
+    <div className="phone" aria-label={`${who}'s phone`}>
+      <i className="phone-btn a" /><i className="phone-btn b" /><i className="phone-btn c" />
       <div className="phone-in">
-        <div className="phone-top"><span className="av">{who[0]}</span><span><b style={{ color: 'var(--display)', fontWeight: 600 }}>{who}</b> <span className="muted">· {role}</span></span><div className="grow" /><span className="mono faint" style={{ fontSize: 10.5 }}>WO-1042</span></div>
-        <div className="phone-cam"><span className="reticle" />{side.tag ? <span className="tagplate">{side.tag}</span> : null}<span className="read"><Camera size={11} />Camera read {side.tag ?? '...'}</span></div>
-        <div className="phone-chat" key={beat}>
-          {side.said ? <span className="bub me"><span className="who">{who}</span>{side.said}</span> : null}
-          {side.reply ? <span className="bub ai"><span className="who">Gemini Live</span>{side.reply}</span> : null}
+        <div className="phone-status"><span className="pclock">10:24</span><span className="island" /><span className="sig"><CellSignalFull size={12} weight="fill" /><WifiHigh size={12} weight="bold" /><BatteryFull size={15} weight="fill" /></span></div>
+        <div className="phone-top"><span className="av">{who[0]}</span><span className="nm"><b>{who}</b><span>{role} · WO-1042</span></span><div className="grow" /><span className={`live-tag ${side.talking ? 'on' : ''}`}><i />Live</span></div>
+        <div className={`phone-cam ${side.tag ? 'seen' : ''}`}>
+          <span className="pipe p1" /><span className="pipe p2" />
+          <span className="nameplate"><span className="np-h"><span>PUMP</span><span>UNIT 3</span></span><span className="np-id">{side.tag ?? '- -'}</span><span className="np-f"><span>1450 RPM</span><span>11 kW</span></span><i className="rv r1" /><i className="rv r2" /><i className="rv r3" /><i className="rv r4" /></span>
+          <span className="reticle" />
+          <span className="read"><Camera size={11} weight="fill" />{side.tag ? <>Camera sees <b>{side.tag}</b></> : 'Looking for a tag'}</span>
         </div>
-        <div className="phone-talk"><span className={`mic ${side.talking ? 'live' : ''}`}><Microphone size={16} weight="fill" /></span><Wave on={side.talking} /></div>
+        <div className="phone-chat" key={beat}>
+          {side.said ? <span className="bub me">{side.said}</span> : null}
+          {side.reply ? <span className="bub ai"><span className="who"><Sparkle size={10} weight="fill" /> Gemini Live</span>{side.reply}</span> : null}
+        </div>
+        <div className="phone-talk">
+          <span className="ctl"><Camera size={15} weight="fill" /></span>
+          <span className={`mic ${side.talking ? 'live' : ''}`}><Microphone size={17} weight="fill" /></span>
+          <Wave on={side.talking} />
+          <span className="ctl"><SpeakerHigh size={15} weight="fill" /></span>
+        </div>
+        <span className="home" />
       </div>
     </div>
   );
@@ -242,7 +255,7 @@ export function Join() {
   return (
     <div className="lp">
       <nav className={`lp-nav ${scrolled ? 'scrolled' : ''}`}>
-        <a href="/" style={{ textDecoration: 'none', marginRight: 14 }} aria-label="Parallax home"><Brand /></a>
+        <span style={{ marginRight: 14, display: 'flex' }}><Brand /></span>
         <a className="lk" href="#how">How it works</a><a className="lk" href="#recall">Recall</a><a className="lk" href="#use-cases">Use cases</a><a className="lk" href="/proof">Proof</a>
         <div className="grow" />
         <a className="btn ghost sm desk-only" href="#join">Join a crew</a>
