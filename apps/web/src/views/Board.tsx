@@ -55,6 +55,7 @@ export function Board() {
         <Group title="In progress" orders={groups.open} sel={sel} onSel={pickOrder} />
         <Group title="Closed this shift" orders={groups.done} sel={sel} onSel={pickOrder} />
         <div className="grow" />
+        <a className="faint" href="/demo" style={{ fontSize: 11.5, padding: '0 9px' }}>Demo</a>
         <div className="faint" style={{ fontSize: 11.5, padding: '12px 9px 2px' }}>Unit 3 · Cooling water bay · Shift A<br />Synthetic site data for the prototype</div>
       </aside>
 

@@ -502,3 +502,28 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 }
 
 @media (max-width: 600px) { .order-h { flex-wrap: wrap; gap: 10px !important; } .order-h h1 { flex: 1 1 100%; font-size: 24px !important; } }
+
+/* Demo director (/demo) */
+.dm { height: 100vh; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 14px; background: var(--bg); }
+.dm-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.dm-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr) 340px; gap: 16px; }
+@media (min-width: 1700px) { .dm-panes { grid-template-columns: 390px minmax(0, 1fr) 390px; } }
+.dm-pane { display: flex; flex-direction: column; gap: 6px; min-height: 0; transition: opacity 0.3s var(--ease); }
+.dm-pane.dim { opacity: 0.55; }
+.dm-tag { font-size: 12px; font-weight: 500; color: var(--muted); text-align: center; }
+.dm-phone, .dm-screen { flex: 1; min-height: 0; background: var(--s1); border: 1px solid var(--line); overflow: hidden; transition: box-shadow 0.3s var(--ease); }
+.dm-phone { border-radius: 28px; border-width: 6px; border-color: var(--display); }
+.dm-screen { border-radius: var(--r-lg); }
+.dm-pane.on .dm-phone, .dm-pane.on .dm-screen { box-shadow: 0 0 0 3px var(--accent), 0 8px 24px rgba(43, 107, 255, 0.14); }
+.dm iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--s1); }
+.dm-cap { padding: 0; overflow: hidden; border-radius: var(--r-lg); }
+.dm-cap-main { display: flex; align-items: center; gap: 20px; padding: 16px 22px; min-height: 96px; }
+.dm-count { font-size: 15px; color: var(--muted); flex-shrink: 0; }
+.dm-text { flex: 1; min-width: 0; }
+.dm-title { font-size: 26px; line-height: 1.2; font-weight: 600; color: var(--display); letter-spacing: -0.01em; animation: dmIn 0.3s var(--ease); }
+.dm-sub { font-size: 16px; margin-top: 4px; animation: dmIn 0.35s var(--ease); }
+.dm-lines { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.dm-lines .pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dm-prog { height: 3px; background: var(--s3); }
+.dm-prog i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform 0.35s var(--ease); }
+@keyframes dmIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

@@ -4,7 +4,9 @@ export type { AuditEvent, Hold, Inventory, Result, Role, WorkOrder } from '@para
 export type OrderWithStatus = WorkOrder & { status: string };
 
 export interface SessionInfo { token: string; role: Role; displayName: string }
-const KEY = 'parallax.session';
+/** `?seat=<name>` gives an embedded page its own session slot (used by /demo iframes). */
+export const sessionKey = (seat: string | null = new URLSearchParams(location.search).get('seat')): string => (seat ? `parallax.session.${seat}` : 'parallax.session');
+const KEY = sessionKey();
 
 export function loadSession(): SessionInfo | undefined {
   try { const v = sessionStorage.getItem(KEY); return v ? (JSON.parse(v) as SessionInfo) : undefined; } catch { return undefined; }
