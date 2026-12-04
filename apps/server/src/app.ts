@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { Firestore } from '@google-cloud/firestore';
-import { metrics, statusOf, type Actor, type CommandName } from '@parallax/core';
+import { createSeed, metrics, mistakesStopped, replay, replayMatches, statusOf, type Actor, type CommandName, type WorkOrder } from '@parallax/core';
 import { agentActor, localAgentActor, issueSession, secretEqual, sessionSchema, Unauthorized, verifyGoogleIdToken, verifySession, type IdTokenVerifier } from './auth.js';
 import { OrderBus } from './bus.js';
 import { createCommandExecutor, type CommandExecutor, type CommandLog } from './commands.js';
@@ -86,6 +86,24 @@ export async function createApp(options: AppOptions) {
   app.get('/api/orders', summaries);
   app.get('/api/orders/:id', getOrder);
   app.get('/api/orders/:id/transcript', async req => { webActor(req); await getOrder(req); return repo.listTranscript(idOf(req)); });
+  // Black box: re-run the logged commands through the same rules, from the seed. Read-only, same access as GET /api/orders/:id.
+  app.get('/api/orders/:id/replay', async req => {
+    const order = await getOrder(req);
+    const seed = createSeed().orders.find(o => o.id === order.id);
+    if (!seed) throw new OrderNotFound();
+    const frames = replay(seed, order.audit);
+    const compact = (o: WorkOrder) => ({
+      revision: o.revision, status: statusOf(o), expectedAsset: o.expectedAsset, approvedSku: o.approvedSku, holds: o.holds, observations: o.observations,
+      confirmations: o.confirmations, reservation: o.reservation ?? null, evidence: o.evidence, review: o.review ?? null, closure: o.closure ?? null,
+    });
+    return {
+      orderId: order.id, title: order.title, matches: replayMatches(order, frames, seed),
+      initial: compact(seed),
+      frames: frames.map(f => ({ seq: f.event.seq, at: f.event.at, actor: f.event.actor, command: f.event.command, args: f.event.args, ok: f.event.ok, code: f.event.code, message: f.event.message, revisionBefore: f.event.revisionBefore, revisionAfter: f.event.revisionAfter, holdChanges: f.event.holdChanges ?? null, consistent: f.consistent, state: compact(f.order) })),
+    };
+  });
+  // Every blocked command across all orders. Read-only, same access as GET /api/orders.
+  app.get('/api/report', async () => mistakesStopped(await repo.listOrders()));
   app.get('/api/inventory', () => repo.getInventory());
   app.get('/api/metrics', async () => metrics(await repo.listOrders()));
   app.get('/api/proof', () => ({ live: stats.snapshot(), benchmark, tests: { note: 'run npm test' } }));
