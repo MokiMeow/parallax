@@ -4,6 +4,9 @@ import { isVerified, statusOf, type WorkOrder } from '@parallax/core';
 import { bounded, firstAvailable, modelChain, type ModelClient } from './model.js';
 
 export type Language = 'en' | 'hi';
+/** One limit for the note writer (summaryIsGrounded) and the speech route. */
+export const MAX_NOTE_CHARS = 2000;
+export const MAX_TTS_IN_FLIGHT = 2;
 export function handoverFacts(orders: WorkOrder[]) {
   return [...orders].sort((a, b) => a.id.localeCompare(b.id)).map(o => ({
     id: o.id, revision: o.revision, status: statusOf(o), expectedAsset: o.expectedAsset,
@@ -32,16 +35,25 @@ export function createSummaryGenerator(client: ModelClient, model = process.env.
 
 export function templateSummary(facts: HandoverFacts, lang: Language): string {
   if (!facts.length) return lang === 'hi' ? 'इस पाली में कोई कार्य आदेश नहीं है।' : 'No work orders in this shift.';
-  return facts.map(o => {
+  const lines = facts.map(o => {
     const blocks = Object.values(o.blocks).reduce((a, b) => a + b, 0);
     if (lang === 'hi') return `${o.id}: स्थिति ${o.status}; सत्यापित एसेट ${o.verifiedAsset ?? 'अभी नहीं'}; पुर्जा ${o.part.reserved?.sku ?? o.part.approved} (${o.part.reserved?.state ?? 'अनारक्षित'}). ${o.holds.map(h => `रोक ${h.code}; अगला कदम: ${h.nextStep}`).join(' ')}${o.closureReceipt ? ` रसीद ${o.closureReceipt}.` : ''} अवरुद्ध अनुरोध: ${blocks}.`;
     return `${o.id}: ${o.status}; verified asset ${o.verifiedAsset ?? 'pending'}; part ${o.part.reserved?.sku ?? o.part.approved} (${o.part.reserved?.state ?? 'not reserved'}). ${o.holds.map(h => `Hold ${h.code}; next: ${h.nextStep}`).join(' ')}${o.closureReceipt ? ` Receipt ${o.closureReceipt}.` : ''} Blocks: ${blocks}.`;
-  }).join('\n');
+  });
+  // Keep whole lines under the speech limit; say how many were left out.
+  const kept: string[] = []; let size = 0;
+  for (const line of lines) {
+    if (size + line.length + 1 > MAX_NOTE_CHARS - 40) break;
+    kept.push(line); size += line.length + 1;
+  }
+  const left = lines.length - kept.length;
+  if (left) kept.push(lang === 'hi' ? `और ${left} कार्य आदेश बोर्ड पर।` : `${left} more work orders on the board.`);
+  return kept.join('\n');
 }
 
 /** Check complete ID tokens, including unknown prefixes and digit lengths. */
 export function summaryIsGrounded(text: string, facts: HandoverFacts): boolean {
-  if (!text.trim() || text.length > 4000 || text.trim().split(/\s+/u).length > 130) return false;
+  if (!text.trim() || text.length > MAX_NOTE_CHARS || text.trim().split(/\s+/u).length > 130) return false;
   const ids = (value: string): string[] => value.normalize('NFKC').toUpperCase()
     .replace(/[\u0966-\u096f]/g, ch => String(ch.charCodeAt(0) - 0x0966))
     .replace(/[\u2010-\u2015\u2212]/g, '-')

@@ -41,7 +41,7 @@ describe('SSE stream leak', () => {
 });
 
 describe('live session resumption', () => {
-  async function relayFixture(connectImpl: (n: number) => Promise<Session> | Session) {
+  async function relayFixture(connectImpl: (n: number) => Promise<Session> | Session, extra: { stableMs?: number; role?: 'stores' | 'checker' } = {}) {
     const repo = new MemoryRepo(); const bus = new OrderBus(); const evidence = new MemoryEvidenceStore();
     const execute = createCommandExecutor(repo, bus, () => undefined, evidence);
     const calls: { config: Record<string, unknown>; cb: { onmessage: (m: LiveServerMessage) => void; onclose: (e: object) => void } }[] = [];
@@ -50,8 +50,8 @@ describe('live session resumption', () => {
       calls.push({ config: o.config, cb: o.callbacks });
       const s = await connectImpl(calls.length); sessions.push(s); return s; }) } } as unknown as GoogleGenAI;
     const app = await createApp({ repo, config, bus, execute, evidence, log: () => undefined }); apps.push(app);
-    const relay = attachLiveRelay(app.server, { repo, bus, execute, evidence, ai, reconnectBaseMs: 1, config: { backend: 'off', model: 'fake', location: 'local' }, log: () => undefined,
-      verify: () => ({ role: 'checker', userId: 'c', displayName: 'Chitra', via: 'web' }) });
+    const relay = attachLiveRelay(app.server, { repo, bus, execute, evidence, ai, reconnectBaseMs: 1, stableMs: extra.stableMs, config: { backend: 'off', model: 'fake', location: 'local' }, log: () => undefined,
+      verify: () => ({ role: extra.role ?? 'checker', userId: 'c', displayName: 'Chitra', via: 'web' }) });
     app.addHook('preClose', async () => relay.close());
     await app.listen({ port: 0, host: '127.0.0.1' });
     const addr = app.server.address(); if (!addr || typeof addr === 'string') throw new Error('no port');
@@ -60,7 +60,7 @@ describe('live session resumption', () => {
     ws.on('message', (d, bin) => { if (!bin) events.push(JSON.parse(String(d))); });
     await new Promise<void>((res, rej) => { ws.once('open', res); ws.once('error', rej); });
     await vi.waitFor(() => expect(events.some(e => e.t === 'ready')).toBe(true), { interval: 5 });
-    return { calls, events, ws, sessions };
+    return { calls, events, ws, sessions, repo };
   }
   const fakeSession = () => ({ sendToolResponse: vi.fn(), sendRealtimeInput: vi.fn(), close: vi.fn(), sendClientContent: vi.fn() }) as unknown as Session;
   const update = (newHandle: string): LiveServerMessage => ({ text: undefined, data: undefined, sessionResumptionUpdate: { newHandle, resumable: true } }) as LiveServerMessage;
@@ -97,6 +97,85 @@ describe('live session resumption', () => {
     await vi.waitFor(() => expect(f.events.some(e => e.t === 'gemini_closed')).toBe(true), { interval: 5 });
     await new Promise(r => setTimeout(r, 40));
     expect(f.calls).toHaveLength(4); // 1 original + 3 capped retries
+    f.ws.close();
+  });
+
+  const count = (f: { events: Record<string, unknown>[] }, type: string) => f.events.filter(e => e.t === type).length;
+  const settled = (f: { events: Record<string, unknown>[] }, resumed: number) => count(f, 'resumed') >= resumed || count(f, 'gemini_closed') > 0;
+
+  it('a close of the new socket during reconnect is not reported as resumed: it reconnects again, closing the dead session once', async () => {
+    let release: () => void = () => undefined; const gate = new Promise<void>(r => { release = r; });
+    const f = await relayFixture(async n => { if (n === 2) await gate; return fakeSession(); });
+    f.calls[0]!.cb.onmessage(update('h1')); await new Promise(r => setTimeout(r, 20));
+    f.calls[0]!.cb.onclose({ code: 1011, reason: 'drop' });
+    await vi.waitFor(() => expect(f.calls).toHaveLength(2), { interval: 5 });
+    f.calls[1]!.cb.onclose({ code: 1006, reason: 'internal detail' }); // new socket dies while the reconnect is still finishing
+    release();
+    await vi.waitFor(() => expect(count(f, 'resumed')).toBe(1), { interval: 5 });
+    expect(f.calls).toHaveLength(3);
+    expect(count(f, 'reconnecting')).toBe(2);
+    expect(f.events.findIndex(e => e.t === 'resumed')).toBeGreaterThan(f.events.map(e => e.t).lastIndexOf('reconnecting'));
+    expect(f.sessions[1]!.close).toHaveBeenCalledTimes(1);
+    expect(count(f, 'gemini_closed')).toBe(0);
+    f.ws.close();
+  });
+
+  it('a flapping upstream is capped at 3 consecutive reconnects even when every socket issues a new handle', async () => {
+    const f = await relayFixture(() => fakeSession());
+    for (let i = 0; i < 6 && count(f, 'gemini_closed') === 0; i++) {
+      f.calls.at(-1)!.cb.onmessage(update(`h${i}`)); await new Promise(r => setTimeout(r, 15));
+      f.calls.at(-1)!.cb.onclose({ code: 1011, reason: 'drop' });
+      await vi.waitFor(() => expect(settled(f, i + 1)).toBe(true), { interval: 5 });
+    }
+    expect(count(f, 'gemini_closed')).toBe(1);
+    expect(f.calls).toHaveLength(4);
+    f.ws.close();
+  });
+
+  it('even with stable sockets (counter reset) a client session is capped at 6 reconnects in total', async () => {
+    const f = await relayFixture(() => fakeSession(), { stableMs: 10 });
+    for (let i = 0; i < 10 && count(f, 'gemini_closed') === 0; i++) {
+      f.calls.at(-1)!.cb.onmessage(update(`h${i}`)); await new Promise(r => setTimeout(r, 25));
+      f.calls.at(-1)!.cb.onclose({ code: 1011, reason: 'drop' });
+      await vi.waitFor(() => expect(settled(f, i + 1)).toBe(true), { interval: 5 });
+    }
+    expect(count(f, 'resumed')).toBe(6);
+    expect(count(f, 'gemini_closed')).toBe(1);
+    expect(f.calls).toHaveLength(7);
+    const closed = f.events.find(e => e.t === 'gemini_closed')!; expect(String(closed.reason)).not.toContain('drop');
+    f.ws.close();
+  });
+
+  async function slowRecall(f: Awaited<ReturnType<typeof relayFixture>>) {
+    let release: () => void = () => undefined; const gate = new Promise<void>(r => { release = r; });
+    const list = vi.spyOn(f.repo, 'listTranscript').mockImplementation(async () => { await gate; return []; });
+    f.calls[0]!.cb.onmessage(update('h1')); await new Promise(r => setTimeout(r, 20));
+    f.calls[0]!.cb.onmessage({ text: undefined, data: undefined, toolCall: { functionCalls: [{ name: 'recall_conversation', args: {}, id: 'rc-1' }] } } as LiveServerMessage);
+    await vi.waitFor(() => expect(list).toHaveBeenCalled(), { interval: 5 });
+    return release;
+  }
+
+  it('goAway waits for an in-flight tool call so its response goes to the old socket, then switches', async () => {
+    const f = await relayFixture(() => fakeSession(), { role: 'stores' });
+    const release = await slowRecall(f);
+    f.calls[0]!.cb.onmessage({ text: undefined, data: undefined, goAway: { timeLeft: '10s' } } as LiveServerMessage);
+    await new Promise(r => setTimeout(r, 40));
+    expect(f.calls).toHaveLength(1); expect(f.sessions[0]!.close).not.toHaveBeenCalled(); expect(count(f, 'go_away')).toBe(1);
+    release();
+    await vi.waitFor(() => expect(count(f, 'resumed')).toBe(1), { interval: 5 });
+    expect(f.sessions[0]!.sendToolResponse).toHaveBeenCalledTimes(1);
+    expect(f.sessions[1]!.sendToolResponse).not.toHaveBeenCalled();
+    f.ws.close();
+  });
+
+  it('goAway stops waiting after timeLeft, and a late old-generation tool response is dropped, not sent to the new session', async () => {
+    const f = await relayFixture(() => fakeSession(), { role: 'stores' });
+    const release = await slowRecall(f);
+    f.calls[0]!.cb.onmessage({ text: undefined, data: undefined, goAway: { timeLeft: '0.05s' } } as LiveServerMessage);
+    await vi.waitFor(() => expect(count(f, 'resumed')).toBe(1), { interval: 5 });
+    release(); await new Promise(r => setTimeout(r, 30));
+    expect(f.sessions[0]!.sendToolResponse).not.toHaveBeenCalled();
+    expect(f.sessions[1]!.sendToolResponse).not.toHaveBeenCalled();
     f.ws.close();
   });
 
@@ -148,8 +227,22 @@ describe('spoken handover', () => {
     const { post, note } = await speechApp(createSpeechGenerator(client, 'tts-primary'));
     expect((await post({ lang: 'en', text: 'Please read my own text aloud.' })).statusCode).toBe(409);
     expect((await post({ lang: 'hi', text: note })).statusCode).toBe(409); // no Hindi note generated yet
-    expect((await post({ lang: 'en', text: 'x'.repeat(1501) })).statusCode).toBe(400);
+    expect((await post({ lang: 'en', text: 'x'.repeat(2001) })).statusCode).toBe(400);
     expect(generateContent).not.toHaveBeenCalled();
+  });
+
+  it('caps concurrent TTS calls at 2 with 429, frees the slot afterwards, and accepts notes up to 2000 characters', async () => {
+    let release: () => void = () => undefined; const gate = new Promise<void>(r => { release = r; });
+    const speak = vi.fn(async () => { await gate; return pcmToWav(pcm); });
+    const { app, note, post } = await speechApp({ model: 'm', speak });
+    const first = [post({ lang: 'en', text: note }), post({ lang: 'en', text: note })];
+    await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(2), { interval: 5 });
+    const busy = await post({ lang: 'en', text: note });
+    expect(busy.statusCode).toBe(429); expect(busy.json().error).toMatch(/busy/i); expect(speak).toHaveBeenCalledTimes(2);
+    release();
+    expect((await Promise.all(first)).map(r => r.statusCode)).toEqual([200, 200]);
+    expect((await post({ lang: 'en', text: note })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/api/handover/speech', payload: { lang: 'en', text: 'x'.repeat(2000) } })).statusCode).toBe(409);
   });
 
   it('falls back to the lite TTS model when the primary is overloaded', async () => {

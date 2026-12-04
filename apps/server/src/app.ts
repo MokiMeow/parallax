@@ -15,7 +15,7 @@ import type { Config } from './config.js';
 import { CloudEvidenceStore, FirestoreEvidenceIndex, MAX_EVIDENCE_BYTES, MemoryEvidenceIndex, MemoryEvidenceStore, type EvidenceStore } from './evidence.js';
 import { OrderNotFound, type Repo } from './repo.js';
 import { envelopeSchema, orderIdSchema } from './validation.js';
-import { createHandoverService, type SpeechGenerator, type SummaryGenerator } from './handover.js';
+import { createHandoverService, MAX_NOTE_CHARS, MAX_TTS_IN_FLIGHT, type SpeechGenerator, type SummaryGenerator } from './handover.js';
 import { benchmarkProof, LiveStats } from './proof.js';
 
 export interface AppOptions {
@@ -93,12 +93,17 @@ export async function createApp(options: AppOptions) {
     const { lang } = z.strictObject({ lang: z.enum(['en', 'hi']) }).parse(req.body);
     return handover(await repo.listOrders(), lang);
   });
+  let ttsInFlight = 0;
   app.post('/api/handover/speech', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const { lang, text } = z.strictObject({ lang: z.enum(['en', 'hi']), text: z.string().min(1).max(1500) }).parse(req.body);
+    const { lang, text } = z.strictObject({ lang: z.enum(['en', 'hi']), text: z.string().min(1).max(MAX_NOTE_CHARS) }).parse(req.body);
     // Only the note this server last generated may be voiced, so this is not a general text-to-speech service.
     if (text !== handover.last(lang)) return reply.code(409).send({ error: 'Text does not match the latest handover note. Generate the note first.' });
     if (!options.speech) return reply.code(503).send({ error: 'Spoken handover is not available: Gemini is not configured.' });
-    const wav = await options.speech.speak(text, lang);
+    // Global cap on paid TTS calls: the route is unauthenticated, so per-IP rate limits alone do not bound spend.
+    if (ttsInFlight >= MAX_TTS_IN_FLIGHT) return reply.code(429).send({ error: 'Spoken handover is busy. Please try again in a few seconds.' });
+    ttsInFlight++;
+    let wav: Buffer | undefined;
+    try { wav = await options.speech.speak(text, lang); } finally { ttsInFlight--; }
     if (!wav) return reply.code(503).send({ error: 'Spoken handover is temporarily unavailable. Please read the note instead.' });
     return reply.header('Cache-Control', 'no-store').type('audio/wav').send(wav);
   });
