@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Barcode, Camera, SignOut } from '@phosphor-icons/react';
 import { Brand, Convergence, Holds, Plate, StatusPill, Steps, statusOf } from '../components/ui';
-import { LivePanel } from '../components/LivePanel';
+import { LivePanel, PhoneDock } from '../components/LivePanel';
 import { Led } from '../components/instrument';
 import { getOrder, loadSession, saveSession, subscribe, type Role } from '../lib/api';
 import { useLive } from '../lib/useLive';
@@ -51,7 +51,7 @@ export function RoleView({ role }: { role: Role }) {
       <div className="topbar">
         <Brand sub={<><b>{ROLE_TITLE[role]}</b> · {session.displayName}</>} />
         <div className="grow" />
-        {order ? <><span className="mono muted" style={{ fontSize: 13 }}>{order.id} · rev {order.revision}</span><StatusPill status={statusOf(order)} /></> : null}
+        {order ? <><span className="mono muted desk-only" style={{ fontSize: 13 }}>{order.id} · rev {order.revision}</span><StatusPill status={statusOf(order)} /></> : null}
         <button className="btn ghost sm" onClick={() => { live.stop(); saveSession(undefined); location.href = '/'; }} aria-label="Leave"><SignOut size={16} /></button>
       </div>
       <div className="page">
@@ -61,6 +61,7 @@ export function RoleView({ role }: { role: Role }) {
             <div className="muted">{order.task !== order.title ? `${order.task} · ` : ''}{order.site} · approved spare <span className="mono">{order.approvedSku}</span></div>
           </div>
         ) : null}
+        {order?.holds.length ? <div className="phone-only" style={{ marginBottom: 12 }}><Holds holds={order.holds} /></div> : null}
         <div className="grid-role">
           <div className="col" style={{ gap: 14 }}>
             <div className="cam">
@@ -83,7 +84,7 @@ export function RoleView({ role }: { role: Role }) {
               <div className="panel">
                 <div className="panel-h">Two views, one asset</div>
                 <div className="panel-b">
-                  <div className="row" style={{ gap: 18, flexWrap: 'wrap', marginBottom: 12 }}>
+                  <div className="views3">
                     <div className="col" style={{ gap: 4 }}><span className="label">You see</span><Plate id={mine} size="lg" state={mine ? (mine === order.expectedAsset ? (order.confirmations[role as 'field'] === order.revision ? 'good' : undefined) : 'bad') : undefined} /></div>
                     <div className="col" style={{ gap: 4 }}><span className="label">{ROLE_TITLE[partnerRole]} sees</span><Plate id={partner} size="lg" state={partner ? (partner === order.expectedAsset ? undefined : 'bad') : undefined} /></div>
                     <div className="col" style={{ gap: 4 }}><span className="label">Order expects</span><Plate id={order.expectedAsset} size="lg" /></div>
@@ -94,12 +95,13 @@ export function RoleView({ role }: { role: Role }) {
             ) : null}
           </div>
           <div className="col" style={{ gap: 14 }}>
-            {order ? <Holds holds={order.holds} /> : null}
+            {order ? <div className="desk-only"><Holds holds={order.holds} /></div> : null}
             <LivePanel live={live} onStart={() => void live.start(video.current ?? undefined)} hint={`Say which tag you are at, e.g. "Main B-12 pe hoon". Correct yourself any time.`} />
-            {order ? <div className="panel"><div className="panel-h">Parallax</div><div className="panel-b"><Convergence o={order} compact /></div></div> : null}
+            {order ? <div className="panel desk-only"><div className="panel-h">Parallax</div><div className="panel-b"><Convergence o={order} compact /></div></div> : null}
           </div>
         </div>
       </div>
+      <PhoneDock live={live} onStart={() => void live.start(video.current ?? undefined)} />
       {toast ? <div className="toast">{toast}</div> : null}
     </>
   );

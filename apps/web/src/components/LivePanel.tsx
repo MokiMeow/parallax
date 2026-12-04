@@ -11,6 +11,26 @@ const TOOL_LABEL: Record<string, string> = {
 };
 const s2 = (ms?: number) => (ms === undefined ? '--' : (ms / 1000).toFixed(2));
 
+/** Phone only: the talk control stays under the thumb, whatever is scrolled into view. */
+export function PhoneDock({ live, onStart }: { live: Live; onStart: () => void }) {
+  const { state, levels, tx } = live;
+  const on = state === 'live' || state === 'connecting';
+  const lvl = Math.min(1, (levels.speaking ? levels.spk : levels.mic) * 2.2);
+  const last = [...tx].reverse().find(t => t.kind !== 'sys');
+  return (
+    <div className="dock phone-only">
+      <button className={`orb sm ${on ? (levels.speaking ? 'speaking' : '') : 'off'}`} style={{ ['--lvl' as string]: on ? lvl : 0 }} onClick={() => (on ? live.stop() : onStart())} aria-label={on ? 'Stop session' : 'Start talking'}>
+        {on ? (levels.speaking ? <Waveform size={24} weight="bold" /> : <Microphone size={24} weight="fill" />) : <Microphone size={24} />}
+      </button>
+      <div className="grow col" style={{ gap: 4, minWidth: 0 }}>
+        <span className="label">{state === 'live' ? (levels.speaking ? 'Gemini speaking' : 'Listening') : state === 'connecting' ? 'Connecting' : state === 'error' ? 'Error' : 'Tap to talk'}</span>
+        <div className="dock-line">{state === 'error' ? live.detail : last ? last.text : 'Hindi, English or both. Interrupt any time.'}</div>
+      </div>
+      <Meter level={on ? lvl : 0} active={on} cols={8} rows={5} />
+    </div>
+  );
+}
+
 export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => void; hint: string }) {
   const { state, levels, tx, tools, replyMs, interrupts } = live;
   const on = state === 'live' || state === 'connecting';

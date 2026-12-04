@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Ear, Package, SignOut } from '@phosphor-icons/react';
 import { Brand, Holds, Plate, StatusPill, statusOf } from '../components/ui';
-import { LivePanel } from '../components/LivePanel';
+import { LivePanel, PhoneDock } from '../components/LivePanel';
 import { getInventory, listOrders, loadSession, saveSession, subscribe, type Inventory, type WorkOrder } from '../lib/api';
 import { useLive } from '../lib/useLive';
 
@@ -63,8 +63,8 @@ export function Stores() {
             </div>
             <div className="panel">
               <div className="panel-h">Inventory</div>
-              <table className="tbl"><thead><tr><th>SKU</th><th>Item</th><th>Fits</th><th style={{ textAlign: 'right' }}>On hand</th><th style={{ textAlign: 'right' }}>Reserved</th></tr></thead>
-                <tbody>{Object.values(inv).map(i => (<tr key={i.sku}><td><Plate id={i.sku} size="sm" /></td><td>{i.name}</td><td className="mono muted">{i.fits.join(', ')}</td><td style={{ textAlign: 'right' }} className="mono">{i.onHand}</td><td style={{ textAlign: 'right' }} className="mono">{i.reserved}</td></tr>))}</tbody></table>
+              <table className="tbl"><thead><tr><th>SKU</th><th>Item</th><th className="hide-sm">Fits</th><th style={{ textAlign: 'right' }}>On hand</th><th className="hide-sm" style={{ textAlign: 'right' }}>Reserved</th></tr></thead>
+                <tbody>{Object.values(inv).map(i => (<tr key={i.sku}><td><Plate id={i.sku} size="sm" /></td><td>{i.name}</td><td className="mono muted hide-sm">{i.fits.join(', ')}</td><td style={{ textAlign: 'right' }} className="mono">{i.onHand}</td><td style={{ textAlign: 'right' }} className="mono hide-sm">{i.reserved}</td></tr>))}</tbody></table>
             </div>
           </div>
           <div className="col" style={{ gap: 14 }}>
@@ -72,6 +72,7 @@ export function Stores() {
           </div>
         </div>
       </div>
+      <PhoneDock live={live} onStart={() => void live.start()} />
     </>
   );
 }

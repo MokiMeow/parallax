@@ -43,6 +43,7 @@ export function Board() {
         <div className="grow" />
         <span className="label row" style={{ gap: 7 }}><Led kind={holdsOpen ? 'hold' : 'ok'} />{holdsOpen ? `${holdsOpen} hold${holdsOpen > 1 ? 's' : ''} open` : 'No holds'}</span>
         <Clock />
+        <a className="btn ghost sm" href="/proof">Proof</a>
         <div className="tabs"><button className={`tab ${tab === 'order' ? 'on' : ''}`} onClick={() => setTab('order')}>Live</button><button className={`tab ${tab === 'handover' ? 'on' : ''}`} onClick={() => setTab('handover')}>Handover</button></div>
       </div>
       <Ticker items={tickerItems.length ? tickerItems : [<>Waiting for the first action from the floor</>]} seconds={Math.max(30, tickerItems.length * 6)} />

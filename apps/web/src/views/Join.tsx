@@ -32,7 +32,7 @@ export function Join() {
 
   return (
     <>
-      <div className="topbar"><Brand /><div className="grow" /><Clock /><a className="btn ghost sm" href="/labels">Print demo labels</a></div>
+      <div className="topbar"><Brand /><div className="grow" /><Clock /><a className="btn ghost sm" href="/proof">How it decides</a><a className="btn ghost sm desk-only" href="/labels">Labels</a></div>
       <div className="page" style={{ maxWidth: 980, paddingTop: 48 }}>
         <div className="label row" style={{ gap: 8 }}><Led kind="on" />Unit 3 · Cooling water bay · shift A</div>
         <h1 style={{ fontSize: 52, lineHeight: 1.02, letterSpacing: '-0.035em', margin: '16px 0 14px', fontWeight: 600, maxWidth: 760, color: 'var(--display)' }}>Two people, one asset,<br />one record.</h1>
