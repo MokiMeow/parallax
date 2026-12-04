@@ -36,6 +36,10 @@ export function Stores() {
         <button className="btn ghost sm" onClick={() => { live.stop(); saveSession(undefined); location.href = '/'; }} aria-label="Leave"><SignOut size={16} /></button>
       </div>
       <div className="page">
+        <div className="col" style={{ gap: 6, marginBottom: 14 }}>
+          <div style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--display)' }}>Stores counter</div>
+          <div className="muted">{active ? <>Issuing for <span className="mono">{active.id}</span> · {active.title}</> : 'Requests from the field land here once both workers confirm the asset.'}</div>
+        </div>
         <div className="grid-role">
           <div className="col" style={{ gap: 14 }}>
             <div className="panel">
@@ -50,7 +54,15 @@ export function Stores() {
                       <div className="muted">Available <b style={{ color: 'var(--text)' }}>{item ? item.onHand - item.reserved : '-'}</b> of {item?.onHand ?? '-'} on hand</div>
                     </div>
                   </div>
-                  <div className="row" style={{ gap: 10, padding: 12, borderRadius: 10, background: 'var(--s2)', border: `1px solid ${rb ? (rb.matched ? 'rgba(47,210,122,.35)' : 'rgba(255,82,71,.4)') : 'var(--line)'}` }}>
+                  <div className="st-steps">
+                    {(['Requested', 'Read back', 'Reserved'] as const).map((t, k) => {
+                      const done = k === 0 || (k === 1 && Boolean(rb?.matched)) || (k === 2 && r.state === 'reserved');
+                      const bad = k === 1 && rb && !rb.matched;
+                      const now = !done && !bad && (k === 1 ? !rb : k === 2 && Boolean(rb?.matched));
+                      return <span key={t} className={`st-step ${done ? 'done' : bad ? 'bad' : now ? 'now' : ''}`}><i />{t}</span>;
+                    })}
+                  </div>
+                  <div className="row" style={{ gap: 10, padding: 12, borderRadius: 10, background: 'var(--s2)', border: `1px solid ${rb ? (rb.matched ? 'rgba(23,160,93,.3)' : 'rgba(229,72,77,.35)') : 'var(--line)'}` }}>
                     <Ear size={20} color={rb ? (rb.matched ? 'var(--ok)' : 'var(--hold)') : 'var(--muted)'} />
                     <div className="grow">
                       <div style={{ fontWeight: 600 }}>{!rb ? 'Waiting for readback' : rb.matched ? `Readback ${rb.sku} matches` : `Readback ${rb.sku} does not match ${r.sku}`}</div>
@@ -63,9 +75,20 @@ export function Stores() {
               ) : <div className="panel-b muted">No spare requested yet. Requests from the field appear here the moment both workers confirm the asset.</div>}
             </div>
             <div className="panel">
-              <div className="panel-h">Inventory</div>
-              <table className="tbl"><thead><tr><th>SKU</th><th>Item</th><th className="hide-sm">Fits</th><th style={{ textAlign: 'right' }}>On hand</th><th className="hide-sm" style={{ textAlign: 'right' }}>Reserved</th></tr></thead>
-                <tbody>{Object.values(inv).map(i => (<tr key={i.sku}><td><Plate id={i.sku} size="sm" /></td><td>{i.name}</td><td className="mono muted hide-sm">{i.fits.join(', ')}</td><td style={{ textAlign: 'right' }} className="mono">{i.onHand}</td><td style={{ textAlign: 'right' }} className="mono hide-sm">{i.reserved}</td></tr>))}</tbody></table>
+              <div className="panel-h">Inventory<span className="sub">· Unit 3 stores</span></div>
+              <table className="tbl inv"><thead><tr><th>SKU</th><th>Item</th><th className="hide-sm">Fits</th><th className="hide-sm">Free</th><th style={{ textAlign: 'right' }} className="nowrap">On hand</th></tr></thead>
+                <tbody>{Object.values(inv).map(i => {
+                  const free = i.onHand - i.reserved;
+                  return (
+                    <tr key={i.sku} className={r?.sku === i.sku ? 'hi' : ''}>
+                      <td><Plate id={i.sku} size="sm" state={r?.sku === i.sku && r.state === 'reserved' ? 'good' : undefined} /></td>
+                      <td>{i.name}{r?.sku === i.sku ? <span className="faint" style={{ fontSize: 12 }}> · this order</span> : null}</td>
+                      <td className="mono muted hide-sm">{i.fits.join(', ')}</td>
+                      <td className="hide-sm">{i.onHand ? <span className="inv-bar" title={`${free} of ${i.onHand} free`}>{Array.from({ length: i.onHand }, (_, k) => <i key={k} className={k < free ? 'f' : 'r'} />)}</span> : <span className="pill plain">Out</span>}</td>
+                      <td style={{ textAlign: 'right' }} className="mono nowrap">{free}<span className="faint"> / {i.onHand}</span></td>
+                    </tr>
+                  );
+                })}</tbody></table>
             </div>
           </div>
           <div className="col" style={{ gap: 14 }}>

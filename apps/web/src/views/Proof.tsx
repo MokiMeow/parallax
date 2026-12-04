@@ -30,9 +30,17 @@ const STACK: { name: string; role: string; state: 'live' | 'local' | 'pending' }
   { name: 'Gemini Live (native audio)', role: 'Listens to the crew in Hindi, English or both; proposes tool calls; can be interrupted', state: 'live' },
   { name: 'Gemini Flash vision', role: 'Reads the printed part tag in the evidence photo, a third check on the ID', state: 'local' },
   { name: 'Gemini Flash text', role: 'Writes the shift handover in English or Hindi from recorded facts only', state: 'local' },
+  { name: 'Gemini TTS', role: 'Speaks the shift handover aloud in English or Hindi, only the latest recorded note', state: 'live' },
+  { name: 'Live session resumption', role: 'A dropped Live connection resumes the same conversation; tool calls in flight finish first', state: 'local' },
   { name: 'Agent Development Kit', role: 'Supervisor agent: review, return, approve with explicit confirmation', state: 'local' },
   { name: 'Gemini Enterprise + Agent Engine', role: 'Where the supervisor works, inside the company workspace', state: 'pending' },
   { name: 'Cloud Run, Firestore, Cloud Storage', role: 'Relay and API, transactional orders, evidence photos', state: 'pending' },
+];
+const RULES: { stage: string; codes: [string, string][] }[] = [
+  { stage: 'Asset', codes: [['ASSET_MISMATCH', 'The two reads disagree'], ['HEARD_MISMATCH', 'Gemini\'s ID is not what was said'], ['CAMERA_MISMATCH', 'The camera read another tag'], ['TAG_UNCLEAR', 'The tag could not be read'], ['NOT_VERIFIED', 'Both people have not confirmed'], ['STALE_REVISION', 'Someone changed the order first']] },
+  { stage: 'Spare', codes: [['WRONG_SPARE', 'Not the approved kit'], ['UNKNOWN_SPARE', 'No such SKU'], ['NO_STOCK', 'Nothing free on the shelf'], ['READBACK_MISMATCH', 'Stores read back another SKU'], ['RESERVATION_EXISTS', 'One kit is already held'], ['ASSET_CHANGED_AFTER_RESERVATION', 'Asset moved after the kit was held'], ['INVENTORY_INVALID', 'Stock counts do not add up']] },
+  { stage: 'Close', codes: [['EVIDENCE_MISSING', 'No part tag or completion photo'], ['PART_TAG_MISMATCH', 'Installed part is not the kit'], ['RESERVATION_REQUIRED', 'No kit was issued'], ['REVIEW_REQUIRED', 'Supervisor has not approved'], ['RETURNED_BY_SUPERVISOR', 'Sent back for more evidence'], ['CLOSURE_BLOCKED', 'An open hold remains'], ['ORDER_CLOSED', 'Nothing changes after close']] },
+  { stage: 'Anyone', codes: [['NOT_AUTHORIZED', 'Wrong role for this action'], ['DUPLICATE', 'A repeat is a no-op'], ['WORKER_HOLD', 'A worker said stop']] },
 ];
 const STATE_LABEL = { live: 'Working, tested today', local: 'Built, runs locally', pending: 'Waiting on billing' };
 
@@ -51,7 +59,7 @@ export function Proof() {
       <div className="topbar"><Brand sub={<b>Proof</b>} /><div className="grow" /><a className="btn ghost sm" href="/board">Control room <ArrowRight size={14} /></a></div>
       <div className="page" style={{ maxWidth: 1180 }}>
         <div className="label row" style={{ gap: 8, marginTop: 24 }}><Led kind="on" />How Parallax decides · every number below is measured</div>
-        <h1 style={{ fontSize: 46, lineHeight: 1.04, letterSpacing: '-0.035em', fontWeight: 600, color: 'var(--display)', margin: '14px 0 10px', maxWidth: 820 }}>Gemini proposes. Rules decide. People approve.</h1>
+        <h1 className="proof-h1" style={{ lineHeight: 1.04, letterSpacing: '-0.035em', fontWeight: 600, color: 'var(--display)', margin: '14px 0 12px', maxWidth: 900, textWrap: 'balance' }}>Gemini proposes. Rules decide. People approve.</h1>
         <p className="muted" style={{ fontSize: 16, maxWidth: 680, margin: 0 }}>A spoken request becomes a tool call from Gemini. Before anything is written, Parallax checks the ID against what the person actually said, then runs deterministic work-order rules. Nothing reaches the record on the model's word alone.</p>
 
         <Pipeline live={live} />
@@ -70,10 +78,10 @@ export function Proof() {
             <div className="k">In the benchmark sandbox, misheard spare proposals were withheld and closure without evidence was blocked. The model was wrong; the record was not.</div>
           </div>
           <div className="panel scan span-4 kpi" style={{ minHeight: 220 }}>
-            <span className="corner">{live?.sessions ? `${live.sessions} SESSIONS ON THIS SERVER` : 'THIS SERVER'}</span>
+            <span className="corner">{live?.sessions ? `${live.sessions} ${live.sessions === 1 ? 'SESSION' : 'SESSIONS'} ON THIS SERVER` : 'THIS SERVER'}</span>
             <div className="label">Second-ear checks</div>
             <div><DotNum value={heardOk + heardBad || undefined} size={64} /></div>
-            <div className="k">{heardOk + heardBad ? `${heardOk} agreed with the speaker, ${heardBad} blocked before any write.` : 'Appears after the first voice session on this server.'}</div>
+            <div className="k">{heardOk + heardBad ? `${heardOk} agreed with the speaker, ${heardBad} blocked before any write.` : live?.sessions ? 'No ID spoken yet. A check runs each time someone names a tag or SKU by voice.' : 'Appears after the first voice session on this server.'}</div>
           </div>
         </div>
 
@@ -96,6 +104,17 @@ export function Proof() {
             </div>
           </div>
           <div className="label" style={{ marginTop: 10, textTransform: 'none', letterSpacing: 0 }}>Per-trial data SHA-256 {BENCH.sha.slice(0, 16)}…</div>
+        </Section>
+
+        <Section title="Rules in code" note={`${RULES.reduce((a, g) => a + g.codes.length, 0)} hold codes, checked in plain code in packages/core and covered by 31 rule tests. Gemini can propose anything; only these decide what is written.`}>
+          <div className="rules">
+            {RULES.map(g => (
+              <div key={g.stage} className="panel rules-g">
+                <div className="rules-h"><span className="label">{g.stage}</span><span className="faint mono">{g.codes.length}</span></div>
+                {g.codes.map(([c, d]) => <div key={c} className="rules-i"><code>{c}</code><span>{d}</span></div>)}
+              </div>
+            ))}
+          </div>
         </Section>
 
         <Section title="Google stack" note="Status is stated as it is today. Nothing here is mocked in the product.">
@@ -137,18 +156,23 @@ function Pipeline({ live }: { live?: Proof['live'] }) {
     { k: '04', t: 'Rules', d: 'Revision, role, asset, stock, evidence', m: 'deterministic, tested' },
     { k: '05', t: 'Record', d: 'Audit entry, one idempotent write', m: 'replay-safe' },
   ];
+  const who = ['g', 'g', 'p', 'p', 'r'];
   return (
-    <div className="panel scan" style={{ marginTop: 30, padding: '26px 22px 18px' }}>
+    <div className="panel scan pipe2" style={{ marginTop: 30 }}>
       <span className="corner">ONE REQUEST, END TO END</span>
-      <div className="pipe">
+      <div className="pipe2-row">
         {nodes.map((n, i) => (
-          <div key={n.k} className="pipe-n" style={{ animationDelay: `${i * 120}ms` }}>
-            <div className="label">{n.k}</div>
-            <div style={{ fontWeight: 600, color: 'var(--display)', marginTop: 6 }}>{n.t}</div>
-            <div style={{ fontSize: 13, marginTop: 4 }}>{n.d}</div>
-            <div className="label" style={{ marginTop: 8, textTransform: 'none', letterSpacing: 0 }}>{n.m}</div>
+          <div key={n.k} className={`pipe2-n ${who[i]}`} style={{ animationDelay: `${i * 110}ms` }}>
+            <div className="row" style={{ gap: 6 }}><span className="mono faint" style={{ fontSize: 11 }}>{n.k}</span><b>{n.t}</b></div>
+            <div className="d">{n.d}</div>
+            <div className="m">{n.m}</div>
           </div>
         ))}
+      </div>
+      <div className="pipe2-by">
+        <span className="g"><i />Gemini proposes</span>
+        <span className="p"><i />Parallax checks, in code</span>
+        <span className="r"><i />Written once</span>
       </div>
       <div className="pipe-dim">
         <span className="mono">|←</span><span className="grow pipe-rule" /><span className="mono" style={{ color: 'var(--display)' }}>end of speech to committed action {action.toFixed(2)} s</span><span className="grow pipe-rule" /><span className="mono">→|</span>
