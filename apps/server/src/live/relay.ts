@@ -10,6 +10,9 @@ import type { EvidenceStore } from '../evidence.js';
 import type { Repo } from '../repo.js';
 import { checkHeard } from './heard.js';
 import { mapTool, toolsFor } from './tools.js';
+import { bounded, createModelClient } from '../model.js';
+import { createTagReader, type TagReader } from '../vision.js';
+import { LiveStats } from '../proof.js';
 
 export interface LiveConfig {
   backend: 'vertex' | 'apikey' | 'off';
@@ -20,6 +23,7 @@ export function readLiveConfig(env: NodeJS.ProcessEnv = process.env): LiveConfig
   const model = env.LIVE_MODEL ?? 'gemini-3.8-live';
   const location = env.LIVE_LOCATION ?? 'us-central1';
   const voice = env.LIVE_VOICE || undefined;
+  if (env.LIVE_BACKEND === 'off') return { backend: 'off', location, model, voice };
   if (env.LIVE_BACKEND === 'vertex' || (!env.GEMINI_API_KEY && env.GOOGLE_CLOUD_PROJECT && env.LIVE_BACKEND !== 'apikey'))
     return { backend: 'vertex', project: env.GOOGLE_CLOUD_PROJECT, location, model, voice };
   if (env.GEMINI_API_KEY) return { backend: 'apikey', apiKey: env.GEMINI_API_KEY, location, model, voice };
@@ -27,7 +31,8 @@ export function readLiveConfig(env: NodeJS.ProcessEnv = process.env): LiveConfig
 }
 
 type Log = (line: Record<string, string | number | boolean>) => void;
-interface Deps { repo: Repo; bus: OrderBus; execute: CommandExecutor; evidence: EvidenceStore; verify: (token: string) => Actor; config: LiveConfig; log: Log }
+interface Deps { repo: Repo; bus: OrderBus; execute: CommandExecutor; evidence: EvidenceStore; verify: (token: string) => Actor; config: LiveConfig; log: Log;
+  ai?: Pick<GoogleGenAI, 'live' | 'models'>; tagReader?: TagReader; stats?: LiveStats }
 
 const ROLE_LABEL: Record<Role, string> = { field: 'field technician', checker: 'checker', stores: 'stores clerk', supervisor: 'supervisor' };
 const VOICE_RMS = 700; // PCM16 RMS above this counts as speech (~ -33 dBFS)
@@ -67,15 +72,15 @@ function systemInstruction(role: Role, actor: Actor, o: WorkOrder): string {
 interface LiveSession {
   id: string; role: Role; actor: Actor; orderId: string; ws: WebSocket; gemini?: Session; seenRevision: number;
   lastVoiceAt: number; turnTranscript: string; lastFrame?: Buffer; modelTurnStarted: boolean; closed: boolean;
-  pending: Promise<void>;
+  pending: Promise<void>; visionCalls: number;
 }
 
-export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => number } {
+export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => number; close: () => void } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2_000_000 });
   const sessions = new Set<LiveSession>();
-  const ai = deps.config.backend === 'vertex'
-    ? new GoogleGenAI({ vertexai: true, project: deps.config.project, location: deps.config.location })
-    : deps.config.backend === 'apikey' ? new GoogleGenAI({ apiKey: deps.config.apiKey, httpOptions: { apiVersion: 'v1beta' } }) : undefined;
+  const ai = deps.ai ?? createModelClient(deps.config);
+  const tagReader = deps.tagReader ?? createTagReader(ai);
+  const stats = deps.stats ?? new LiveStats();
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://local');
@@ -93,8 +98,9 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     if (!order) { ws.send(JSON.stringify({ t: 'error', message: 'Order not found.' })); ws.close(); return; }
     const id = randomUUID();
     const actor: Actor = { ...actorIn, sessionId: id, via: 'live' };
-    const s: LiveSession = { id, role: actor.role, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', modelTurnStarted: false, closed: false, pending: Promise.resolve() };
+    const s: LiveSession = { id, role: actor.role, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', modelTurnStarted: false, closed: false, pending: Promise.resolve(), visionCalls: 0 };
     sessions.add(s);
+    stats.session();
     ws.on('close', () => { s.closed = true; sessions.delete(s); try { s.gemini?.close(); } catch { /* already closed */ } });
     ws.on('message', (data: RawData, isBinary: boolean) => onClient(s, data, isBinary));
     send(s, { t: 'order', order });
@@ -151,14 +157,14 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     const sc = m.serverContent;
     if (sc?.inputTranscription?.text) { s.turnTranscript += sc.inputTranscription.text; send(s, { t: 'transcript', who: 'user', text: sc.inputTranscription.text }); }
     if (sc?.outputTranscription?.text) send(s, { t: 'transcript', who: 'model', text: sc.outputTranscription.text });
-    if (sc?.interrupted) { s.modelTurnStarted = false; send(s, { t: 'interrupted' }); }
+    if (sc?.interrupted) { stats.interrupt(); s.modelTurnStarted = false; send(s, { t: 'interrupted' }); }
     for (const part of sc?.modelTurn?.parts ?? []) {
       const b64 = part.inlineData?.data;
       if (!b64) continue;
       if (!s.modelTurnStarted) {
         s.modelTurnStarted = true;
         const latencyMs = s.lastVoiceAt ? Math.round(performance.now() - s.lastVoiceAt) : undefined;
-        if (latencyMs !== undefined && latencyMs < 15000) send(s, { t: 'latency', kind: 'reply', ms: latencyMs });
+        if (latencyMs !== undefined && latencyMs < 15000) { stats.latency('reply', latencyMs); send(s, { t: 'latency', kind: 'reply', ms: latencyMs }); }
       }
       if (s.ws.readyState === s.ws.OPEN) s.ws.send(Buffer.from(b64, 'base64'), { binary: true });
     }
@@ -183,6 +189,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     if (mapped.check) {
       if (!s.turnTranscript.trim()) await new Promise(r => setTimeout(r, 350));
       const v = checkHeard(mapped.check.value, s.turnTranscript, mapped.check.kind);
+      stats.hear(v.status);
       send(s, { t: 'heard', tool: name, arg: mapped.check.value, heard: v.heard, status: v.status, transcript: s.turnTranscript.slice(-200) });
       if (v.status === 'disagrees') {
         deps.log({ severity: 'WARNING', event: 'heard_mismatch', role: s.role, orderId: s.orderId, tool: name, arg: mapped.check.value, heard: v.heard.join(',') });
@@ -192,20 +199,41 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
         return { ok: false, code: 'HEARD_MISMATCH', say };
       }
     }
+    let camera: { ids: string[] } | undefined;
+    let vision: 'agrees' | 'disagrees' | 'unreadable' | 'unavailable' | undefined;
     if (mapped.needsFrame) {
       if (!s.lastFrame) return { ok: false, code: 'NO_FRAME', say: 'I cannot see the camera. Please turn it on and show it again.' };
-      const loc = await deps.evidence.put(s.orderId, s.lastFrame, Date.now());
+      // Capture one immutable frame for both the independent read and the stored evidence.
+      const frame = s.lastFrame;
+      if (mapped.needsFrame === 'part_tag') {
+        const started = performance.now();
+        const read = s.visionCalls < 30
+          ? (s.visionCalls++, await bounded(() => tagReader.readTag(frame, 'SK'), 4000)) : undefined;
+        const ids = read?.ids ?? [];
+        const proposed = String(mapped.args.read);
+        vision = !read ? 'unavailable' : !ids.length ? 'unreadable' : ids.some(id => id !== proposed) ? 'disagrees' : 'agrees';
+        stats.see(vision);
+        send(s, { t: 'vision', ids, status: vision, ms: Math.round(performance.now() - started) });
+        if (vision === 'disagrees') {
+          const result = await runCommand(s, name, { command: 'voice_check', args: { source: 'camera', tool: name, proposed, heard: ids } }, `${s.id}:camera:${callId}`);
+          send(s, { t: 'tool', name, args, result, vision, camera: { ids }, latencyMs });
+          return { ...result, vision };
+        }
+        if (vision === 'agrees') camera = { ids };
+      }
+      const loc = await deps.evidence.put(s.orderId, frame, Date.now());
       mapped.args.uri = loc.uri;
     }
     const r = await runCommand(s, name, { command: mapped.command, args: mapped.args }, `${s.id}:${callId}`, { toolCallMs: Math.round(toolAt), latencyMs });
-    send(s, { t: 'tool', name, args, result: r, latencyMs });
-    return r;
+    send(s, { t: 'tool', name, args, result: r, latencyMs, ...(vision ? { vision } : {}), ...(camera ? { camera } : {}) });
+    return { ...r, ...(vision ? { vision } : {}) };
   }
 
   async function runCommand(s: LiveSession, name: string, cmd: { command: Parameters<CommandExecutor>[1]; args: Record<string, unknown> }, key: string, timing?: { toolCallMs?: number; latencyMs?: number }) {
     try {
       const ex = await deps.execute(s.orderId, cmd.command, cmd.args, { actor: s.actor, now: new Date().toISOString(), idempotencyKey: key, expectedRevision: s.seenRevision, ...(timing ? { timing } : {}) });
       s.seenRevision = ex.order.revision;
+      if (ex.result.ok && !ex.replayed && s.lastVoiceAt) stats.latency('action', Math.round(performance.now() - s.lastVoiceAt));
       send(s, { t: 'order', order: ex.order });
       return { ...ex.result, revision: ex.order.revision, status: statusOf(ex.order) };
     } catch (e) {
@@ -215,7 +243,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
   }
 
   // Corrections propagate: when anyone else changes this order, tell every other open session.
-  deps.bus.onOrderChange((change: OrderChange) => {
+  const unsubscribe = deps.bus.onOrderChange((change: OrderChange) => {
     const last = change.order.audit.at(-1);
     for (const s of sessions) {
       if (s.orderId !== change.order.id) continue;
@@ -231,7 +259,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     }
   });
 
-  return { sessions: () => sessions.size };
+  return { sessions: () => sessions.size, close: () => { unsubscribe(); for (const s of sessions) s.ws.terminate(); wss.close(); } };
 }
 
 function rms(buf: Buffer): number {

@@ -33,6 +33,21 @@ export interface AgentClaims { email?: string; email_verified?: boolean; sub?: s
 export type IdTokenVerifier = (token: string, audience: string) => Promise<AgentClaims | undefined>;
 const client = new OAuth2Client();
 export const verifyGoogleIdToken: IdTokenVerifier = async (idToken, audience) => (await client.verifyIdToken({ idToken, audience })).getPayload();
+export function localAgentActor(token: string, user: string | undefined, address: string | undefined, config: Config): Actor | undefined {
+  if (!config.agentDevToken) return undefined;
+  // Always compare equal-length digests, including for wrong-length input.
+  const matches = secretEqual(token, config.agentDevToken);
+  if (!matches) return undefined;
+  if (config.repo !== 'memory' || !address || !isLoopback(address)) throw new Unauthorized();
+  try {
+    const userId = user === undefined ? 'local-supervisor' : z.string().trim().min(1).max(200).parse(user);
+    return { role: 'supervisor', userId, displayName: 'Supervisor', via: 'enterprise' };
+  } catch { throw new Unauthorized(); }
+}
+export function isLoopback(address: string): boolean {
+  return /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(address) && address.split('.').every(n => Number(n) <= 255)
+    || address === '::1' || /^::ffff:127\.(?:\d{1,3}\.){2}\d{1,3}$/i.test(address) && isLoopback(address.slice(7));
+}
 export async function agentActor(token: string, user: string | undefined, config: Config, verifier: IdTokenVerifier): Promise<Actor> {
   if (!config.serviceUrl || !config.agentSaEmail) throw new Unauthorized();
   try {

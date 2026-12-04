@@ -182,3 +182,44 @@ returned jobs; tool-call latency p50/p95 (from audit `timing.latencyMs`); comman
 - One `WORKER_HOLD` per role preserves successive reasons in arrival order, separated by `; `. Exception notes and explicit holds use the same merge rule. `resume` clears only that role's worker hold.
 - Firestore command transactions read individual inventory documents for the approved SKU, reservation SKU and argument SKU. Asset correction also reads the target asset's approved kit from the fixed catalogue. Unknown path-like SKU arguments never become document paths. Inventory in a command execution or stream event contains those selected documents; `GET /api/inventory` remains the full inventory snapshot.
 - Firestore idempotency documents contain only `{result, revision, orderId, createdAt}`. Replay returns the stored result with a freshly read current order and performs no writes or extra audit event. All transaction reads precede writes, including on retries.
+
+## W4 backend features
+
+- Live part-tag capture independently reads the captured JPEG through a `TagReader`
+  before uploading or attaching it. The reader shares the relay's configured GenAI
+  client, uses `VISION_MODEL` (default `gemini-3.8-flash`), structured JSON output,
+  and a four-second timeout. Each session permits at most 30 reader calls.
+- Any independently read SK ID differing from the proposed tag blocks attachment.
+  The relay records `voice_check {tool, proposed, heard, source: 'camera'}` through
+  the command executor, returning `CAMERA_MISMATCH`. `source` defaults to `voice`,
+  preserving `HEARD_MISMATCH`. Neither check changes operational state. HTTP
+  clients cannot submit this internal audit command.
+- The client receives `{t:'vision', ids, status, ms}`. Status is `agrees`,
+  `disagrees`, `unreadable`, or `unavailable`. Unreadable, failed, timed-out and
+  capped reads allow the normal attachment checks to continue. Tool events
+  include `vision`; agreeing reads also include `camera: {ids}`. A missing frame
+  still returns `NO_FRAME`. The read and upload always use the same JPEG.
+- `POST /api/handover/summary {lang:'en'|'hi'}` returns
+  `{text, lang, model, generatedAt, sourceRevision}`. Compact facts contain all
+  orders' status, verification, parts, holds and next steps, receipt and rejection
+  counts. `sourceRevision` is their SHA-256. A bounded process-local cache keyed
+  by facts hash and language coalesces concurrent requests. Limit: six requests
+  per client IP per minute. `SUMMARY_MODEL` defaults to `gemini-3.8-flash`.
+  Missing configuration, generation failure, overlong output or IDs absent from
+  the facts cause a deterministic `model:'template'` response. Failed post-checks
+  log a reason without model text. Model text never becomes a domain command.
+- `GET /api/proof` returns `{live, benchmark, tests:{note:'run npm test'}}`.
+  `live` contains reply/action `{p50,p95,n}`, heard `{agrees,disagrees,no_id}`,
+  camera `{agrees,disagrees}`, interruptions and cumulative sessions. Latency
+  buffers retain the last 200 samples; percentiles use the nearest rank and
+  empty percentiles are `null`. Action timing runs from the last voiced audio
+  chunk to a successful command commit, excluding idempotent replays. Benchmark
+  conditions and scenario counts exclude interruption probes; the response
+  includes the checked-in JSON's SHA-256. No transcripts or credentials appear.
+- `AGENT_DEV_TOKEN` must contain at least 24 characters. With `REPO=memory`, a
+  matching bearer token from a loopback transport peer maps to a supervisor via
+  `enterprise`. Comparison uses equal-length digests and `timingSafeEqual`.
+  Forwarded headers never establish loopback. A startup warning identifies this
+  mode without logging the token. The Google ID-token path remains available.
+  The Python client uses `PARALLAX_DEV_TOKEN` only for loopback HTTP origins,
+  refuses it elsewhere, and retains disabled redirects and environment proxies.

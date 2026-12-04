@@ -10,7 +10,8 @@ const productionExit = once(disabled, 'exit');
 disabled.stderr.resume(); disabled.stdout.resume();
 assert.equal((await productionExit)[0], 1, 'production must refuse missing session configuration');
 
-const child = start({ NODE_ENV: 'test', PORT: '0', REPO: 'memory', SESSION_SECRET: 'smoke-only-synthetic-secret', CREW_CODE: 'smoke-only-synthetic-crew' });
+const devToken = 'smoke-only-synthetic-local-agent-token';
+const child = start({ NODE_ENV: 'test', PORT: '0', REPO: 'memory', LIVE_BACKEND: 'off', AGENT_DEV_TOKEN: devToken, SESSION_SECRET: 'smoke-only-synthetic-secret', CREW_CODE: 'smoke-only-synthetic-crew' });
 const closed = once(child, 'exit');
 const timeout = setTimeout(() => child.kill(), 15000);
 try {
@@ -29,6 +30,15 @@ try {
   });
   child.stderr.resume();
   const base = `http://127.0.0.1:${port}`;
+  const proof = await fetch(`${base}/api/proof`); assert.equal(proof.status, 200);
+  const proofBody = await proof.json(); assert.equal(proofBody.benchmark.sha256, '67fbbcf08f373693d0c57c4fc7a4d33343374e967b66e46248e2928d756bebb3');
+  assert.equal(proofBody.live.sessions, 0);
+  const summaryRequest = () => fetch(`${base}/api/handover/summary`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang: 'hi' }) });
+  const summary = await summaryRequest(); assert.equal(summary.status, 200);
+  const note = await summary.json(); assert.equal(note.model, 'template'); assert.equal(note.lang, 'hi');
+  assert.deepEqual(await (await summaryRequest()).json(), note);
+  assert.equal((await fetch(`${base}/api/agent/orders`, { headers: { authorization: `Bearer ${devToken}` } })).status, 200);
+  assert.equal((await fetch(`${base}/api/agent/orders`, { headers: { authorization: 'Bearer wrong-dev-token' } })).status, 401);
   const orders = await fetch(`${base}/api/orders`); assert.equal(orders.status, 200); assert.equal((await orders.json()).length, 3);
   const session = await fetch(`${base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role: 'checker', displayName: 'Synthetic checker', crewCode: 'smoke-only-synthetic-crew' }) });
   assert.equal(session.status, 200); const { token } = await session.json();
@@ -48,7 +58,7 @@ try {
   assert.deepEqual(Buffer.from(await (await fetch(base + location.url)).arrayBuffer()), jpeg);
   // Registered evidence reaches the core reservation check, proving main wires the shared store.
   assert.equal((await attach(location.uri, 'built-known')).result.code, 'RESERVATION_REQUIRED');
-  process.stdout.write('Built server smoke passed: production config refusal, loopback HTTP, session, command, hold, evidence provenance, audited replay and JPEG roundtrip.\n');
+  process.stdout.write('Built server smoke passed: production config refusal, loopback HTTP, proof, cached Hindi template, local agent auth, session, command, hold, evidence provenance, audited replay and JPEG roundtrip.\n');
 } finally {
   clearTimeout(timeout); child.kill(); await closed;
 }

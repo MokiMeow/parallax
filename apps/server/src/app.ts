@@ -8,22 +8,30 @@ import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { Firestore } from '@google-cloud/firestore';
 import { metrics, statusOf, type Actor, type CommandName } from '@parallax/core';
-import { agentActor, issueSession, secretEqual, sessionSchema, Unauthorized, verifyGoogleIdToken, verifySession, type IdTokenVerifier } from './auth.js';
+import { agentActor, localAgentActor, issueSession, secretEqual, sessionSchema, Unauthorized, verifyGoogleIdToken, verifySession, type IdTokenVerifier } from './auth.js';
 import { OrderBus } from './bus.js';
 import { createCommandExecutor, type CommandExecutor, type CommandLog } from './commands.js';
 import type { Config } from './config.js';
 import { CloudEvidenceStore, FirestoreEvidenceIndex, MAX_EVIDENCE_BYTES, MemoryEvidenceIndex, MemoryEvidenceStore, type EvidenceStore } from './evidence.js';
 import { OrderNotFound, type Repo } from './repo.js';
 import { envelopeSchema, orderIdSchema } from './validation.js';
+import { createHandoverService, type SummaryGenerator } from './handover.js';
+import { benchmarkProof, LiveStats } from './proof.js';
 
 export interface AppOptions {
   repo: Repo; config: Config; bus?: OrderBus; execute?: CommandExecutor; verifier?: IdTokenVerifier;
   evidence?: EvidenceStore; now?: () => number; log?: CommandLog; staticRoot?: string;
+  summary?: SummaryGenerator; stats?: LiveStats;
 }
 export async function createApp(options: AppOptions) {
   const { repo, config } = options;
   const app = Fastify({ logger: false, bodyLimit: MAX_EVIDENCE_BYTES, trustProxy: true });
   const now = options.now ?? Date.now;
+  const log = options.log ?? (line => { process.stdout.write(`${JSON.stringify(line)}\n`); });
+  if (config.agentDevToken && config.repo === 'memory') log({ severity: 'WARNING', event: 'agent_dev_mode', message: 'Local supervisor dev authentication is enabled for loopback clients with the memory repository.' });
+  const handover = createHandoverService(options.summary, log, now);
+  const stats = options.stats ?? new LiveStats();
+  const benchmark = benchmarkProof();
   const bus = options.bus ?? new OrderBus();
   const index = !options.evidence && config.repo === 'firestore'
     ? new FirestoreEvidenceIndex(new Firestore({ projectId: config.project, ignoreUndefinedProperties: true })) : new MemoryEvidenceIndex();
@@ -55,7 +63,10 @@ export async function createApp(options: AppOptions) {
   const enterpriseActor = (req: FastifyRequest) => {
     const user = req.headers['x-parallax-user'];
     if (user !== undefined && typeof user !== 'string') throw new Unauthorized();
-    return agentActor(bearer(req), user, config, options.verifier ?? verifyGoogleIdToken);
+    const token = bearer(req);
+    // Use the transport peer, never req.ip or forwarded headers, for this privilege.
+    return localAgentActor(token, user, req.raw.socket.remoteAddress, config)
+      ?? agentActor(token, user, config, options.verifier ?? verifyGoogleIdToken);
   };
   const idOf = (req: FastifyRequest): string => orderIdSchema.parse((req.params as { id?: string }).id);
   const getOrder = async (req: FastifyRequest) => {
@@ -76,6 +87,11 @@ export async function createApp(options: AppOptions) {
   app.get('/api/orders/:id', getOrder);
   app.get('/api/inventory', () => repo.getInventory());
   app.get('/api/metrics', async () => metrics(await repo.listOrders()));
+  app.get('/api/proof', () => ({ live: stats.snapshot(), benchmark, tests: { note: 'run npm test' } }));
+  app.post('/api/handover/summary', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async req => {
+    const { lang } = z.strictObject({ lang: z.enum(['en', 'hi']) }).parse(req.body);
+    return handover(await repo.listOrders(), lang);
+  });
   app.post('/api/orders/:id/commands', async req => commandHandler(req, webActor(req)));
   app.get('/api/agent/orders', async req => { await enterpriseActor(req); return summaries(); });
   app.get('/api/agent/orders/:id', async req => { await enterpriseActor(req); return getOrder(req); });

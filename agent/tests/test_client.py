@@ -5,6 +5,55 @@ from parallax_supervisor import client
 from parallax_supervisor.client import ClientError, ParallaxClient
 
 
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.2", "localhost", "[::1]"])
+def test_local_dev_token_replaces_google_token_for_get_and_post(monkeypatch, host):
+    token = "synthetic-local-dev-token-only"
+    monkeypatch.setenv("PARALLAX_DEV_TOKEN", token)
+    calls = []
+
+    def forbidden(audience):
+        raise AssertionError("Google token provider must not run in dev mode")
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(200, json={"result": {"ok": True}})
+
+    api = ParallaxClient(
+        f"http://{host}:8080",
+        token_provider=forbidden,
+        transport=httpx.MockTransport(handle),
+    )
+    api._request("GET", "/api/agent/orders", "local-supervisor")
+    api.command("WO-1042", "return_job", {"reason": "Recheck"}, 7, "key", "operator")
+    assert len(calls) == 2
+    assert all(c.headers["Authorization"] == "Bearer " + token for c in calls)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://parallax.invalid",
+        "http://parallax.invalid",
+        "https://127.0.0.1:8080",
+        "http://127.0.0.1.evil.invalid:8080",
+        "http://localhost.evil.invalid:8080",
+        "http://0.0.0.0:8080",
+        "http://[::]:8080",
+    ],
+)
+def test_dev_token_refuses_non_loopback_http_origins(monkeypatch, url):
+    monkeypatch.setenv("PARALLAX_DEV_TOKEN", "synthetic-local-dev-token-only")
+    with pytest.raises((ClientError, ValueError)):
+        ParallaxClient(url, token_provider=lambda audience: pytest.fail("No Google calls"))
+
+
+@pytest.mark.parametrize("token", ["short", "x" * 24 + "\n", "x" * 4097])
+def test_dev_token_rejects_invalid_header_material(monkeypatch, token):
+    monkeypatch.setenv("PARALLAX_DEV_TOKEN", token)
+    with pytest.raises(ClientError, match="printable"):
+        ParallaxClient("http://127.0.0.1:8080")
+
+
 def test_id_token_and_ten_second_timeout_on_every_get_and_post(api):
     audiences = []
     api.client._token_provider = lambda audience: audiences.append(audience) or ""
