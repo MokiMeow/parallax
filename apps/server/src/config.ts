@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 export interface Config {
   port: number; repo: 'memory' | 'firestore'; project?: string; evidenceBucket?: string;
-  sessionSecret: string; crewCode: string; adminKey?: string; serviceUrl?: string; agentSaEmail?: string; production: boolean;
+  sessionSecret: string; crewCode: string; adminKey?: string; serviceUrl?: string; agentSaEmail?: string; agentDevToken?: string; production: boolean;
 }
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === 'production';
@@ -13,6 +13,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     evidenceBucket: env.EVIDENCE_BUCKET || undefined, sessionSecret: env.SESSION_SECRET || randomBytes(32).toString('hex'),
     // Local sessions stay disabled until a crew code is deliberately configured.
     crewCode: env.CREW_CODE || '', adminKey: env.ADMIN_KEY || undefined,
-    serviceUrl: env.SERVICE_URL || undefined, agentSaEmail: env.AGENT_SA_EMAIL || undefined, production,
+    serviceUrl: env.SERVICE_URL || undefined, agentSaEmail: env.AGENT_SA_EMAIL || undefined,
+    agentDevToken: env.AGENT_DEV_TOKEN ? z.string().min(24).max(4096).parse(env.AGENT_DEV_TOKEN) : undefined, production,
   };
 }

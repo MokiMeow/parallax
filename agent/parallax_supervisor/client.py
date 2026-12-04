@@ -4,6 +4,7 @@ import os
 import re
 import time
 from collections.abc import Callable
+from ipaddress import ip_address
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -33,13 +34,22 @@ def fetch_token(audience: str) -> str:
     return id_token.fetch_id_token(_TokenRequest(), audience)
 
 
+def is_loopback_host(host: str | None) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ip_address(host or "").is_loopback
+    except ValueError:
+        return False
+
+
 def validate_base_url(value: str) -> str:
     parsed = urlsplit(value)
     try:
         port = parsed.port
     except ValueError:
         raise ValueError("PARALLAX_URL must have a valid port.") from None
-    local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    local = is_loopback_host(parsed.hostname)
     if (
         not parsed.hostname
         or any(char.isspace() for char in value)
@@ -71,6 +81,17 @@ class ParallaxClient:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.base_url = validate_base_url(base_url)
+        self._dev_token = os.environ.get("PARALLAX_DEV_TOKEN")
+        if self._dev_token:
+            parsed = urlsplit(self.base_url)
+            if parsed.scheme != "http" or not is_loopback_host(parsed.hostname):
+                raise ClientError("PARALLAX_DEV_TOKEN requires a loopback HTTP PARALLAX_URL.")
+            if not 24 <= len(self._dev_token) <= 4096 or any(
+                ord(c) < 33 or ord(c) > 126 for c in self._dev_token
+            ):
+                raise ClientError(
+                    "PARALLAX_DEV_TOKEN must contain 24 to 4096 printable characters."
+                )
         self.audience = self.base_url
         self._token_provider = token_provider
         self._transport = transport
@@ -102,7 +123,7 @@ class ParallaxClient:
         ) as http:
             for attempt in range(attempts):
                 try:
-                    token = self._token_provider(self.audience)
+                    token = self._dev_token or self._token_provider(self.audience)
                 except Exception:
                     raise ClientError("Google ID-token authentication is not configured.") from None
                 try:

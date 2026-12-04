@@ -23,6 +23,7 @@ COPY --from=build --chown=node:node /app/packages/core/package.json ./packages/c
 COPY --from=build --chown=node:node /app/packages/core/dist ./packages/core/dist
 COPY --from=build --chown=node:node /app/apps/server/package.json ./apps/server/package.json
 COPY --from=build --chown=node:node /app/apps/server/dist ./apps/server/dist
+COPY --chown=node:node docs/evidence/ ./docs/evidence/
 COPY --from=build --chown=node:node /app/apps/web/dist ./apps/web/dist
 USER node
 EXPOSE 8080

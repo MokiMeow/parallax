@@ -69,7 +69,9 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
   const ok = (message: string, code = 'OK') => result(true, code, message);
   const fail = (code: string, message: string, say = message, missing?: string[]) => result(false, code, message, say, missing);
   function run(): Result {
-    if (cmd.command === 'voice_check') return fail('HEARD_MISMATCH', `Spoken ${cmd.args.heard.join(' > ')} differs from proposed ${cmd.args.proposed}. Nothing written.`, `Please say the ID once more, clearly.`);
+    if (cmd.command === 'voice_check') return cmd.args.source === 'camera'
+      ? fail('CAMERA_MISMATCH', `Camera ${cmd.args.heard.join(' > ')} differs from proposed ${cmd.args.proposed}. Nothing attached.`, 'Hold the part tag steady and read the ID again.')
+      : fail('HEARD_MISMATCH', `Spoken ${cmd.args.heard.join(' > ')} differs from proposed ${cmd.args.proposed}. Nothing written.`, 'Please say the ID once more, clearly.');
     const closedApproval = Boolean(order.closure && cmd.command === 'approve_closure');
     if (ctx.expectedRevision !== order.revision && cmd.command !== 'observe' && cmd.command !== 'hold' && !closedApproval) return fail('STALE_REVISION', `Order is now revision ${order.revision}.`, 'The asset record changed. Re-check the tag and confirm the current revision.');
     if (!allowed[cmd.command].includes(role)) return fail('NOT_AUTHORIZED', 'This role cannot perform that command.');

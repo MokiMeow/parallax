@@ -8,6 +8,9 @@ import { FirestoreRepo, MemoryRepo, type Repo } from './repo.js';
 import { verifySession } from './auth.js';
 import { CloudEvidenceStore, FirestoreEvidenceIndex, MemoryEvidenceIndex, MemoryEvidenceStore, type EvidenceIndex } from './evidence.js';
 import { attachLiveRelay, readLiveConfig } from './live/relay.js';
+import { createModelClient } from './model.js';
+import { createSummaryGenerator } from './handover.js';
+import { LiveStats } from './proof.js';
 
 async function main(): Promise<void> {
   const config = readConfig();
@@ -23,9 +26,12 @@ async function main(): Promise<void> {
   const log = (line: Record<string, string | number | boolean>) => { process.stdout.write(`${JSON.stringify(line)}\n`); };
   const evidence = config.evidenceBucket ? new CloudEvidenceStore(config.evidenceBucket, undefined, index) : new MemoryEvidenceStore(index);
   const execute = configureCommands(repo, log, evidence);
-  const app = await createApp({ config, repo, bus: orderBus, execute, evidence });
   const live = readLiveConfig();
-  attachLiveRelay(app.server, { repo, bus: orderBus, execute, evidence, config: live, log, verify: token => verifySession(token, config, Date.now()) });
+  const ai = createModelClient(live);
+  const stats = new LiveStats();
+  const app = await createApp({ config, repo, bus: orderBus, execute, evidence, stats, summary: ai ? createSummaryGenerator(ai) : undefined });
+  const relay = attachLiveRelay(app.server, { repo, bus: orderBus, execute, evidence, config: live, ai, stats, log, verify: token => verifySession(token, config, Date.now()) });
+  app.addHook('preClose', async () => relay.close());
   log({ severity: 'INFO', event: 'live_config', backend: live.backend, model: live.model });
   // Cloud Run needs the container interface. Local development stays on loopback.
   await app.listen({ port: config.port, host: config.production ? '0.0.0.0' : '127.0.0.1' });

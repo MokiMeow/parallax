@@ -37,6 +37,7 @@ the sandbox blocks the default Windows user cache directory.
 | Name | Meaning |
 |---|---|
 | `PARALLAX_URL` | Required service origin and exact Google ID-token audience. HTTPS except local loopback. No path, query or credentials. |
+| `PARALLAX_DEV_TOKEN` | Optional local supervisor token. Requires a loopback HTTP `PARALLAX_URL`; never sent to other origins. Must match the server's `AGENT_DEV_TOKEN` (24 characters minimum). |
 | `PARALLAX_MODEL` | Default `gemini-3.8-flash`; operator can override after checking availability in the deployment region. |
 | `PARALLAX_SHIFT_START` | Optional ISO 8601 time with timezone. Handover otherwise covers the preceding eight hours. |
 | `GOOGLE_GENAI_USE_VERTEXAI` | Set `TRUE` when running locally against Vertex AI. |
@@ -45,7 +46,7 @@ the sandbox blocks the default Windows user cache directory.
 
 The client calls `google.oauth2.id_token.fetch_id_token(Request(), PARALLAX_URL)`
 using a Request subclass that bounds authentication HTTP calls to 10 seconds.
-Every server request obtains an ID token, sends `Authorization: Bearer ...`,
+Outside local dev mode, every server request obtains an ID token, sends `Authorization: Bearer ...`,
 and carries `X-Parallax-User`. Redirects and environment proxies are disabled.
 GET retries at most twice, with bounded backoff, on transport failures or
 429/502/503/504. POST never retries, including timeouts and 401 responses.
@@ -109,36 +110,47 @@ are shown. Installed parts require a successful
 closure event in the shift and a consumed reservation. Active holds and due
 work are shown even for orders with no events during the selected shift.
 
-## Local ADK web against a local server
+## Run locally
 
-These interactive commands can make billable model calls. Run after review.
-The server is owned by W1 and is absent from this worktree's initial baseline.
-Start its documented local dev command separately, bound to `127.0.0.1:3000`,
-with `SERVICE_URL=http://127.0.0.1:3000` and `AGENT_SA_EMAIL` set to the approved
-service account. Its agent token verifier must remain enabled.
+These are operator instructions. `adk web` can make billable model calls; the
+W4 implementation and tests do not launch it or contact Google.
 
-Model access needs operator-configured ADC. ID-token fetching separately needs
-service-account credentials or a metadata-backed Google environment. A plain
-`gcloud auth application-default login` user credential does not satisfy
-`fetch_id_token`. On a laptop, the operator can point
-`GOOGLE_APPLICATION_CREDENTIALS` at an already approved service-account
-credential outside the repository. Prefer a metadata-backed development
-environment when available. This project does not generate or bundle keys,
-accept pasted bearer tokens, or bypass agent authentication.
+Start the server from the repository root in one PowerShell terminal. Choose
+a local token of at least 24 characters, then set `AGENT_DEV_TOKEN` yourself.
+Use the same token in the agent terminal. Do not commit either token.
 
 ```powershell
-Set-Location 'C:\Users\Mohith S\Desktop\parallax-w2\agent'
-$env:PARALLAX_URL = 'http://127.0.0.1:3000'
-$env:GOOGLE_GENAI_USE_VERTEXAI = 'TRUE'
-$env:GOOGLE_CLOUD_PROJECT = 'parallax-gemini-2026'
-$env:GOOGLE_CLOUD_LOCATION = 'us-central1'
+$env:REPO = 'memory'
+$env:PORT = '8080'
+$env:LIVE_BACKEND = 'off'
+# Set AGENT_DEV_TOKEN to your chosen local token here.
+npm.cmd run dev -w @parallax/server
+```
+
+The server logs a startup warning when local dev authentication is enabled.
+It accepts this token only with `REPO=memory` and a loopback transport peer.
+Forwarded IP headers cannot enable it. It maps the authenticated caller to a
+supervisor via `enterprise`; every write still passes the normal domain checks.
+Google ID-token authentication remains available for configured deployments.
+
+In a second terminal, from `agent/`:
+
+```powershell
+uv sync --locked
+$env:PARALLAX_URL = 'http://127.0.0.1:8080'
+# Set PARALLAX_DEV_TOKEN to the same token as AGENT_DEV_TOKEN.
+# Set GOOGLE_API_KEY yourself for ADK model access.
+Remove-Item Env:GOOGLE_GENAI_USE_VERTEXAI -ErrorAction SilentlyContinue
 uv run adk web --host 127.0.0.1 --port 8000 --no-reload .
 ```
 
-Open `http://127.0.0.1:8000`, select `parallax_supervisor`, and run the conversation
-above. Use an external browser configured by the operator. Stop ADK and the
-owned server when finished. Automated offline tests are the acceptance path
-until the server and cloud identity are configured.
+`PARALLAX_DEV_TOKEN` replaces Google ID-token fetching for the local server.
+The client refuses it for every non-loopback URL and for HTTPS, and disables
+redirects and environment proxies. The ADK model uses the operator's
+`GOOGLE_API_KEY` separately. Open `http://127.0.0.1:8000`, select
+`parallax_supervisor`, and use the evidence preview and confirmation flow
+above. Stop ADK and the owned server when finished. Remove both dev-token
+environment variables before using a deployed server.
 
 ## Deploy after review
 

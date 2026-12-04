@@ -19,6 +19,7 @@ from parallax_supervisor.tools import SupervisorTools
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
+    monkeypatch.delenv("PARALLAX_DEV_TOKEN", raising=False)
     original_connect = socket.socket.connect
     original_socketpair = socket.socketpair
 
