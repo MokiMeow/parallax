@@ -61,7 +61,7 @@ function Card({ i }: { i: BlockedItem }) {
       </div>
       <dl className="rep-dl">
         <div><dt>Asked</dt><dd><div>{i.actor.displayName} <span className="muted">· {ROLE_LABEL[i.actor.role] ?? i.actor.role} · {VIA_LABEL[i.actor.via] ?? i.actor.via}</span></div><div className="rp-code mono"><span>{i.command}</span>{args ? <span className="a">{args}</span> : null}</div></dd></div>
-        <div><dt>If it had been written</dt><dd>{keepIds(i.wouldHave)}</dd></div>
+        <div><dt>If it had been written</dt><dd><span>{keepIds(i.wouldHave)}</span></dd></div>
         <div><dt>Stopped by</dt><dd><span className="mono ink" style={{ fontSize: 12.5 }}>{i.rule.code}</span><div>{keepIds(i.rule.meaning)}</div><div className="faint" style={{ fontSize: 12.5 }}>Recorded: {keepIds(i.message)}{raisedHold ? ` Hold raised: ${i.holdsAdded.join(', ')}.` : ''}</div></dd></div>
         <div><dt>Resolution</dt><dd>{res ? (
           <span className="row" style={{ gap: 7, alignItems: 'flex-start' }}><Check size={15} weight="bold" color="var(--ok)" style={{ flex: 'none', marginTop: 3 }} /><span>{res.kind === 'hold_cleared' ? `Hold ${res.code} cleared` : 'Same action accepted'} at {when(res.event.at)}: {keepIds(describe(res.event))} <span className="muted">by {res.event.actor.displayName}</span></span></span>

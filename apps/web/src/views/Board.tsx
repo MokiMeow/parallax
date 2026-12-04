@@ -72,7 +72,7 @@ export function Board() {
             <div className="col" style={{ gap: 16, minWidth: 0 }}>
               <header className="col" style={{ gap: 6, animation: 'enter .35s var(--out)' }} key={o.id}>
                 <div className="row eyebrow" style={{ gap: 8 }}><span>{o.id}</span><span>·</span><span>{o.site}</span><span>·</span><span>Rev {o.revision}</span></div>
-                <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
+                <div className="row order-h" style={{ alignItems: 'flex-start', gap: 14 }}>
                   <h1 className="grow" style={{ fontSize: 28, lineHeight: 1.15, letterSpacing: '-0.03em' }}>{o.title}</h1>
                   <button className="btn sm" aria-pressed={replayOf === o.id} onClick={() => setReplayOf(replayOf === o.id ? undefined : o.id)}><FilmStrip size={14} />Replay</button>
                   <StatusPill status={statusOf(o)} />
