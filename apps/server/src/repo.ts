@@ -1,18 +1,26 @@
 import { createHash } from 'node:crypto';
 import { Firestore } from '@google-cloud/firestore';
-import { apply, createSeed, type Applied, type Command, type Context, type Inventory, type WorkOrder } from '@parallax/core';
+import { apply, createSeed, type Applied, type Command, type Context, type Inventory, type Result, type WorkOrder } from '@parallax/core';
 
 export interface Execution extends Applied { replayed: boolean }
 export interface Repo {
   listOrders(): Promise<WorkOrder[]>;
   getOrder(id: string): Promise<WorkOrder | undefined>;
   getInventory(): Promise<Inventory>;
-  execute(orderId: string, command: Command, ctx: Context): Promise<Execution>;
+  execute(orderId: string, command: Command, ctx: Context, rejection?: Result): Promise<Execution>;
   reset(now: string): Promise<void>;
 }
 export class OrderNotFound extends Error { constructor() { super('Order not found.'); } }
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const keyFor = (id: string, ctx: Context) => hash(JSON.stringify([id, ctx.idempotencyKey]));
+
+// Server-only checks still commit an audited, idempotent rejection in the same transaction.
+function executeRules(order: WorkOrder, inventory: Inventory, command: Command, ctx: Context, rejection?: Result): Applied {
+  if (!rejection) return apply({ order, inventory }, command, ctx);
+  const next = structuredClone(order);
+  next.audit.push({ seq: next.audit.length + 1, at: ctx.now, actor: structuredClone(ctx.actor), command: command.command, args: structuredClone(command.args), ok: false, code: rejection.code, message: rejection.message, revisionBefore: order.revision, revisionAfter: order.revision, idempotencyKey: ctx.idempotencyKey, ...(ctx.timing ? { timing: structuredClone(ctx.timing) } : {}), holdChanges: { added: [], cleared: [], falseCleared: 0 } });
+  return { order: next, inventory: structuredClone(inventory), result: rejection };
+}
 
 export class MemoryRepo implements Repo {
   private orders: Map<string, WorkOrder>;
@@ -33,14 +41,14 @@ export class MemoryRepo implements Repo {
   async listOrders(): Promise<WorkOrder[]> { await this.tail; return structuredClone([...this.orders.values()]); }
   async getOrder(id: string): Promise<WorkOrder | undefined> { await this.tail; return structuredClone(this.orders.get(id)); }
   async getInventory(): Promise<Inventory> { await this.tail; return structuredClone(this.inventory); }
-  async execute(orderId: string, command: Command, ctx: Context): Promise<Execution> {
+  async execute(orderId: string, command: Command, ctx: Context, rejection?: Result): Promise<Execution> {
     return this.locked(() => {
       const key = keyFor(orderId, ctx);
       const previous = this.idempotency.get(key);
       if (previous) return { ...structuredClone(previous), replayed: true };
       const order = this.orders.get(orderId);
       if (!order) throw new OrderNotFound();
-      const applied = apply({ order, inventory: this.inventory }, command, ctx);
+      const applied = executeRules(order, this.inventory, command, ctx, rejection);
       this.orders.set(orderId, applied.order);
       this.inventory = applied.inventory;
       this.idempotency.set(key, structuredClone(applied));
@@ -79,23 +87,32 @@ export class FirestoreRepo implements Repo {
   async getInventory(): Promise<Inventory> {
     return Object.fromEntries((await this.db.collection('inventory').get()).docs.map(d => [d.id, d.data()] )) as Inventory;
   }
-  async execute(orderId: string, command: Command, ctx: Context): Promise<Execution> {
+  async execute(orderId: string, command: Command, ctx: Context, rejection?: Result): Promise<Execution> {
     return this.db.runTransaction(async tx => {
       // Reset and commands lock the same generation doc. Old replay keys cannot cross a reset.
       const generation = await tx.get(this.db.collection('idempotency').doc('_generation'));
       const idem = this.db.collection('idempotency').doc(hash(`${generation.data()?.value ?? 0}:${keyFor(orderId, ctx)}`));
       const orderRef = this.db.collection('orders').doc(orderId);
       const [orderSnap, replay] = await tx.getAll(orderRef, idem);
-      if (replay?.exists) return { ...(replay.data() as Applied), replayed: true };
       if (!orderSnap?.exists) throw new OrderNotFound();
-      const items = await tx.get(this.db.collection('inventory'));
-      const inventory = Object.fromEntries(items.docs.map(d => [d.id, d.data()])) as Inventory;
-      const applied = apply({ order: orderSnap.data() as WorkOrder, inventory }, command, ctx);
+      const order = orderSnap.data() as WorkOrder;
+      const skus = new Set([order.approvedSku, ...(order.reservation ? [order.reservation.sku] : []), ...('sku' in command.args ? [command.args.sku] : [])]);
+      // Asset correction also needs the target asset's approved kit from the fixed catalogue.
+      if (command.command === 'change_expected_asset') {
+        const target = Object.values(createSeed().inventory).find(item => item.fits.includes(command.args.asset));
+        if (target) skus.add(target.sku);
+      }
+      // Unknown SKUs containing path separators are catalogue misses, never document paths.
+      const refs = [...skus].filter(sku => sku && !sku.includes('/')).map(sku => this.db.collection('inventory').doc(sku));
+      const items = refs.length ? await tx.getAll(...refs) : [];
+      const inventory = Object.fromEntries(items.filter(d => d.exists).map(d => [d.id, d.data()])) as Inventory;
+      if (replay?.exists) return { order, inventory, result: (replay.data() as { result: Result }).result, replayed: true };
+      const applied = executeRules(order, inventory, command, ctx, rejection);
       tx.set(orderRef, applied.order);
       for (const item of Object.values(applied.inventory)) {
         if (JSON.stringify(item) !== JSON.stringify(inventory[item.sku])) tx.set(this.db.collection('inventory').doc(item.sku), item);
       }
-      tx.set(idem, applied);
+      tx.set(idem, { result: applied.result, revision: applied.order.revision, orderId, createdAt: ctx.now });
       return { ...applied, replayed: false };
     });
   }

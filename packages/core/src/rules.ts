@@ -42,6 +42,7 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
   const clear = (code: HoldCode, scoped = false) => { order.holds = order.holds.filter(h => h.code !== code || (scoped && h.role !== role)); };
   const hold = (code: HoldCode, message: string, nextStep: string, scoped = false) => {
     const previous = order.holds.find(h => h.code === code && (!scoped || h.role === role));
+    if (code === 'WORKER_HOLD' && previous) message = `${previous.message}; ${message}`;
     clear(code, scoped);
     order.holds.push({ code, message, nextStep, by: actor.userId, at: now, revision: order.revision, role,
       originalObservationsMatched: previous?.originalObservationsMatched ?? (order.observations.field?.asset === order.expectedAsset && order.observations.checker?.asset === order.expectedAsset),
@@ -67,7 +68,8 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
   const ok = (message: string, code = 'OK') => result(true, code, message);
   const fail = (code: string, message: string, say = message, missing?: string[]) => result(false, code, message, say, missing);
   function run(): Result {
-    if (ctx.expectedRevision !== order.revision && cmd.command !== 'observe' && cmd.command !== 'hold') return fail('STALE_REVISION', `Order is now revision ${order.revision}.`, 'The asset record changed. Re-check the tag and confirm the current revision.');
+    const closedApproval = Boolean(order.closure && cmd.command === 'approve_closure');
+    if (ctx.expectedRevision !== order.revision && cmd.command !== 'observe' && cmd.command !== 'hold' && !closedApproval) return fail('STALE_REVISION', `Order is now revision ${order.revision}.`, 'The asset record changed. Re-check the tag and confirm the current revision.');
     if (!allowed[cmd.command].includes(role)) return fail('NOT_AUTHORIZED', 'This role cannot perform that command.');
     if (order.closure) return cmd.command === 'approve_closure'
       ? { ...ok(`Closed with receipt ${order.closure.receiptId}.`, 'DUPLICATE'), receiptId: order.closure.receiptId }
@@ -198,6 +200,7 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
         return { ...ok(`Order closed. Receipt ${receiptId}.`), receiptId };
       }
       case 'change_expected_asset': {
+        if (order.expectedAsset === cmd.args.asset) return ok('This asset is already expected.', 'DUPLICATE');
         const item = Object.values(inventory).find(i => i.fits.includes(cmd.args.asset));
         if (!ASSETS.some(a => a === cmd.args.asset) || !item) return fail('TAG_UNCLEAR', 'Choose a known asset with an approved spare.');
         if (order.expectedAsset !== cmd.args.asset) for (const active of order.holds) active.originalObservationsMatched = false;

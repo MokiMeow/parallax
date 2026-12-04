@@ -6,12 +6,13 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
+import { Firestore } from '@google-cloud/firestore';
 import { metrics, statusOf, type Actor, type CommandName } from '@parallax/core';
 import { agentActor, issueSession, secretEqual, sessionSchema, Unauthorized, verifyGoogleIdToken, verifySession, type IdTokenVerifier } from './auth.js';
 import { OrderBus } from './bus.js';
 import { createCommandExecutor, type CommandExecutor, type CommandLog } from './commands.js';
 import type { Config } from './config.js';
-import { CloudEvidenceStore, MAX_EVIDENCE_BYTES, MemoryEvidenceStore, type EvidenceStore } from './evidence.js';
+import { CloudEvidenceStore, FirestoreEvidenceIndex, MAX_EVIDENCE_BYTES, MemoryEvidenceIndex, MemoryEvidenceStore, type EvidenceStore } from './evidence.js';
 import { OrderNotFound, type Repo } from './repo.js';
 import { envelopeSchema, orderIdSchema } from './validation.js';
 
@@ -21,11 +22,13 @@ export interface AppOptions {
 }
 export async function createApp(options: AppOptions) {
   const { repo, config } = options;
-  const app = Fastify({ logger: false, bodyLimit: MAX_EVIDENCE_BYTES });
+  const app = Fastify({ logger: false, bodyLimit: MAX_EVIDENCE_BYTES, trustProxy: true });
   const now = options.now ?? Date.now;
   const bus = options.bus ?? new OrderBus();
-  const execute = options.execute ?? createCommandExecutor(repo, bus, options.log ?? (line => { process.stdout.write(`${JSON.stringify(line)}\n`); }));
-  const evidence = options.evidence ?? (config.evidenceBucket ? new CloudEvidenceStore(config.evidenceBucket) : new MemoryEvidenceStore());
+  const index = !options.evidence && config.repo === 'firestore'
+    ? new FirestoreEvidenceIndex(new Firestore({ projectId: config.project, ignoreUndefinedProperties: true })) : new MemoryEvidenceIndex();
+  const evidence = options.evidence ?? (config.evidenceBucket ? new CloudEvidenceStore(config.evidenceBucket, undefined, index) : new MemoryEvidenceStore(index));
+  const execute = options.execute ?? createCommandExecutor(repo, bus, options.log ?? (line => { process.stdout.write(`${JSON.stringify(line)}\n`); }), evidence);
   await app.register(helmet);
   await app.register(rateLimit, { global: false });
   app.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: MAX_EVIDENCE_BYTES }, (_request, body, done) => done(null, body));
@@ -74,6 +77,15 @@ export async function createApp(options: AppOptions) {
   app.post('/api/orders/:id/commands', async req => commandHandler(req, webActor(req)));
   app.get('/api/agent/orders', async req => { await enterpriseActor(req); return summaries(); });
   app.get('/api/agent/orders/:id', async req => { await enterpriseActor(req); return getOrder(req); });
+  app.get('/api/agent/orders/:id/evidence/:kind', async (req, reply) => {
+    await enterpriseActor(req);
+    const kind = z.enum(['completion_photo', 'part_tag']).parse((req.params as { kind: string }).kind);
+    const order = await getOrder(req);
+    const attached = kind === 'completion_photo' ? order.evidence.completionPhoto : order.evidence.partTag;
+    const url = attached && await evidence.readUrl(order.id, attached.uri, now());
+    if (!url) return reply.code(404).send({ error: 'Evidence not found.' });
+    return reply.header('Cache-Control', 'no-store').send({ url });
+  });
   app.post('/api/agent/orders/:id/commands', async req => commandHandler(req, await enterpriseActor(req)));
   app.post('/api/admin/reset', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async req => {
     if (!admin(req)) throw new Unauthorized();

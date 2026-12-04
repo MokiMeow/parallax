@@ -210,7 +210,17 @@ class SupervisorTools:
     def get_job(self, order_id: str, tool_context: ToolContext = None) -> dict[str, Any]:
         """Read a full job, including audit and server-provided signed evidence links."""
         try:
-            return _dump(self._api().get_order(order_id, _identity(tool_context)))
+            api = self._api()
+            user = _identity(tool_context)
+            order = api.get_order(order_id, user)
+            output = _dump(order)
+            for field, kind in (("completionPhoto", "completion_photo"), ("partTag", "part_tag")):
+                if (
+                    getattr(order.evidence, field) is not None
+                    and not output["evidence"][field].get("url")
+                ):
+                    output["evidence"][field]["url"] = api.evidence_url(order_id, kind, user)
+            return output
         except (ClientError, ValueError) as exc:
             return _error(exc)
 
