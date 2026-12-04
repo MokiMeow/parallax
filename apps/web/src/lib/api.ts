@@ -63,17 +63,24 @@ export async function getTranscript(orderId: string, auth: { token?: string; adm
   if (auth.adminKey) headers['x-admin-key'] = auth.adminKey; else if (auth.token) headers.authorization = `Bearer ${auth.token}`;
   return json<Utterance[]>(await fetch(`/api/orders/${encodeURIComponent(orderId)}/transcript`, { headers }));
 }
+/** One shared /api/stream per page. Browsers allow 6 connections per host, so a stream per component would
+ *  starve ordinary requests once a few views (or demo iframes) are open. Closed when the last listener leaves. */
+let shared: EventSource | undefined; let users = 0;
+function listen(type: string, fn: (data: string) => void): () => void {
+  shared ??= new EventSource('/api/stream'); users++;
+  const es = shared;
+  const h = (e: Event) => fn((e as MessageEvent<string>).data);
+  es.addEventListener(type, h);
+  return () => { es.removeEventListener(type, h); if (--users === 0) { es.close(); shared = undefined; } };
+}
 /** The stream only says that an order's conversation changed (no text); the words are fetched with auth. */
 export function onTranscriptPing(cb: (orderId: string) => void): () => void {
-  const es = new EventSource('/api/stream');
-  es.addEventListener('transcript', e => { try { cb((JSON.parse((e as MessageEvent<string>).data) as { orderId: string }).orderId); } catch { /* ignore */ } });
-  return () => es.close();
+  return listen('transcript', d => { try { cb((JSON.parse(d) as { orderId: string }).orderId); } catch { /* ignore */ } });
 }
 export function subscribe(onOrder: (o: WorkOrder) => void, onInventory?: (i: Inventory) => void): () => void {
-  const es = new EventSource('/api/stream');
-  es.addEventListener('order', e => onOrder(JSON.parse((e as MessageEvent<string>).data) as WorkOrder));
-  if (onInventory) es.addEventListener('inventory', e => onInventory(JSON.parse((e as MessageEvent<string>).data) as Inventory));
-  return () => es.close();
+  const off = [listen('order', d => onOrder(JSON.parse(d) as WorkOrder))];
+  if (onInventory) off.push(listen('inventory', d => onInventory(JSON.parse(d) as Inventory)));
+  return () => off.forEach(f => f());
 }
 
 export function evidenceUrl(uri: string): string {

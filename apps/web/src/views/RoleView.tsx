@@ -108,7 +108,7 @@ export function RoleView({ role }: { role: Role }) {
                 <div className="panel-b">
                   <div className="views3">
                     <div className="col" style={{ gap: 4 }}><span className="label">You see</span><Plate id={mine} size="lg" state={mine ? (mine === order.expectedAsset ? (order.confirmations[role as 'field'] === order.revision ? 'good' : undefined) : 'bad') : undefined} /></div>
-                    <div className="col" style={{ gap: 4 }}><span className="label">{ROLE_TITLE[partnerRole]} sees</span><Plate id={partner} size="lg" state={partner ? (partner === order.expectedAsset ? undefined : 'bad') : undefined} /></div>
+                    <div className="col" style={{ gap: 4 }}><span className="label">{partnerRole === 'field' ? 'Field sees' : 'Checker sees'}</span><Plate id={partner} size="lg" state={partner ? (partner === order.expectedAsset ? undefined : 'bad') : undefined} /></div>
                     <div className="col" style={{ gap: 4 }}><span className="label">Order expects</span><Plate id={order.expectedAsset} size="lg" /></div>
                   </div>
                   <Steps o={order} />
