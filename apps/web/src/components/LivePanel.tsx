@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Ear, Microphone, MicrophoneSlash, PaperPlaneRight, Stop, Waveform, X } from '@phosphor-icons/react';
+import { Camera, Ear, Microphone, MicrophoneSlash, PaperPlaneRight, Stop, Waveform } from '@phosphor-icons/react';
+import { ToolCallCard } from '../vendor/affectui/tool-call-card';
 import { pct, type useLive } from '../lib/useLive';
-import { Led, Meter, Typewriter } from './instrument';
+import { Meter, Typewriter } from './instrument';
 
 type Live = ReturnType<typeof useLive>;
 const TOOL_LABEL: Record<string, string> = {
@@ -75,7 +76,7 @@ export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => 
         ].map(([k, v, u, title], i) => (
           <div key={k} title={title} style={{ padding: '10px 14px', borderLeft: i ? '1px solid var(--line)' : undefined }}>
             <div className="label">{k}</div>
-            <div className="dotnum" style={{ fontSize: 24, marginTop: 6 }}>{v}{u && v !== '--' ? <span className="u">{u}</span> : null}</div>
+            <div className="dotnum" style={{ fontSize: v === '--' ? 14 : 22, marginTop: v === '--' ? 10 : 4, color: v === '--' ? 'var(--faint)' : undefined }}>{v === '--' ? 'Not yet' : v}{u && v !== '--' ? <span className="u">{u}</span> : null}</div>
           </div>
         ))}
       </div>
@@ -85,37 +86,32 @@ export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => 
       </div>
       {on ? (
         <form className="row" style={{ padding: '0 16px 14px' }} onSubmit={e => { e.preventDefault(); if (text.trim()) { live.client.current?.say(text.trim()); setText(''); } }}>
-          <input className="input grow" style={{ height: 38, borderRadius: 999 }} value={text} onChange={e => setText(e.target.value)} placeholder="Too loud? Type to Gemini instead" />
+          <input className="input grow" style={{ height: 36 }} value={text} onChange={e => setText(e.target.value)} placeholder="Too loud? Type to Gemini instead" />
           <button className="btn sm" style={{ height: 38, width: 38, padding: 0 }} type="submit" aria-label="Send"><PaperPlaneRight size={14} /></button>
         </form>
       ) : null}
       {tools.length ? (
         <>
-          <div className="panel-h" style={{ borderTop: '1px solid var(--line)', paddingBottom: 12 }}>Gemini proposed · Parallax checked<div className="grow" /><span>{tools.filter(t => !t.ok).length} blocked</span></div>
-          <div className="feed">
+          <div className="panel-h" style={{ borderTop: '1px solid var(--line)', paddingBottom: 10, paddingTop: 14 }}>Gemini proposed · Parallax checked<div className="grow" /><span className="sub" style={{ fontSize: 12.5 }}>{tools.filter(t => !t.ok).length} blocked</span></div>
+          <div className="col" style={{ gap: 8, padding: '0 16px 16px' }}>
             {tools.map(t => (
-              <div key={t.id} className={`feed-i ${t.ok ? 'good' : 'bad'}`}>
-                <div className="ic">{t.ok ? <Check size={12} weight="bold" /> : <X size={12} weight="bold" />}</div>
-                <div className="grow">
-                  <div className="t row" style={{ gap: 8 }}>{TOOL_LABEL[t.name] ?? t.name}<span className={`chip ${t.ok ? 'ok' : 'hold'}`}>{t.code}</span></div>
-                  <div className="m">{t.message}</div>
-                  {t.heard && t.heard.status !== 'no_id_heard' ? (
-                    <div className="row" style={{ marginTop: 7, gap: 7, fontSize: 12 }}>
-                      <Ear size={14} color={t.heard.status === 'agrees' ? 'var(--ok)' : 'var(--hold)'} />
-                      <span className="label">Heard</span><span className="mono">{t.heard.heard.join(' > ')}</span>
-                      <span className="label">Proposed</span><span className="mono" style={t.heard.status === 'agrees' ? undefined : { color: 'var(--hold)' }}>{t.heard.arg}</span>
-                      {t.heard.status === 'agrees' ? <Led kind="ok" /> : <Led kind="hold" />}
-                    </div>
-                  ) : null}
-                  {t.camera && t.camera.status !== 'unavailable' ? (
-                    <div className="row" style={{ marginTop: 5, gap: 7, fontSize: 12 }}>
-                      <Camera size={14} color={t.camera.status === 'agrees' ? 'var(--ok)' : 'var(--hold)'} />
-                      <span className="label">Camera read</span><span className="mono" style={t.camera.status === 'agrees' ? undefined : { color: 'var(--hold)' }}>{t.camera.ids.join(', ') || 'no tag'}</span>
-                      {t.camera.status === 'agrees' ? <Led kind="ok" /> : <Led kind="hold" />}
-                    </div>
-                  ) : null}
-                </div>
-                {t.latencyMs !== undefined ? <span className="mono faint" style={{ fontSize: 11 }}>{(t.latencyMs / 1000).toFixed(2)} s</span> : null}
+              <div key={t.id} className="col" style={{ gap: 4 }}>
+                <ToolCallCard name={t.name} summary={TOOL_LABEL[t.name] ? `${TOOL_LABEL[t.name]} · ${t.ok ? t.message : t.code}` : t.message} status={t.ok ? 'success' : 'error'} error={t.ok ? undefined : `${t.code} · ${t.message}`} duration={t.latencyMs} />
+                {t.heard && t.heard.status !== 'no_id_heard' ? (
+                  <div className="row" style={{ gap: 7, fontSize: 12, padding: '0 4px' }}>
+                    <Ear size={13} color={t.heard.status === 'agrees' ? 'var(--ok)' : 'var(--hold)'} />
+                    <span className="muted">Heard</span><span className="mono ink">{t.heard.heard.join(' > ')}</span>
+                    <span className="muted">· proposed</span><span className="mono" style={{ color: t.heard.status === 'agrees' ? 'var(--display)' : 'var(--hold-ink)' }}>{t.heard.arg}</span>
+                    <span style={{ color: t.heard.status === 'agrees' ? 'var(--ok-ink)' : 'var(--hold-ink)' }}>{t.heard.status === 'agrees' ? 'agrees' : 'held'}</span>
+                  </div>
+                ) : null}
+                {t.camera && t.camera.status !== 'unavailable' ? (
+                  <div className="row" style={{ gap: 7, fontSize: 12, padding: '0 4px' }}>
+                    <Camera size={13} color={t.camera.status === 'agrees' ? 'var(--ok)' : 'var(--hold)'} />
+                    <span className="muted">Camera read</span><span className="mono" style={{ color: t.camera.status === 'agrees' ? 'var(--display)' : 'var(--hold-ink)' }}>{t.camera.ids.join(', ') || 'no tag'}</span>
+                    <span style={{ color: t.camera.status === 'agrees' ? 'var(--ok-ink)' : 'var(--hold-ink)' }}>{t.camera.status === 'agrees' ? 'matches' : 'held'}</span>
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>

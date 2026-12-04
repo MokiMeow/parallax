@@ -82,13 +82,13 @@ export function RoleView({ role }: { role: Role }) {
             <div className="row" style={{ flexWrap: 'wrap' }}>
               <button className="btn" disabled={!on} onClick={() => setScanning(s => !s)}><Barcode size={16} />{scanning ? 'Stop scan' : 'Scan label'}</button>
               <form className="row" style={{ flex: '1 1 280px' }} onSubmit={e => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { live.client.current?.scan(id); setManual(''); setToast(`Entered ${id}`); } }}>
-                <input className="input grow mono" style={{ height: 38, minWidth: 0, flex: 1, borderRadius: 999 }} value={manual} onChange={e => setManual(e.target.value)} placeholder="Or type the tag, e.g. B-12" disabled={!on} />
+                <input className="input grow mono" style={{ height: 36, minWidth: 0, flex: 1 }} value={manual} onChange={e => setManual(e.target.value)} placeholder="Or type the tag, e.g. B-12" disabled={!on} />
                 <button className="btn" disabled={!on || !manual.trim()} type="submit">Enter</button>
               </form>
               <button className="btn" disabled={!on} onClick={() => live.client.current?.say('Please capture the evidence now: I am showing it to the camera.')}><Camera size={16} />Capture evidence</button>
             </div>
             {order ? (
-              <div className="panel">
+              <div className="panel views-panel">
                 <div className="panel-h">Two views, one asset</div>
                 <div className="panel-b">
                   <div className="views3">

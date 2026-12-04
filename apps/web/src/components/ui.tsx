@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
-  Broadcast, CheckCircle, ClipboardText, Ear, Eye, HandPalm, Package, Prohibit, Scan, SealCheck, ShieldCheck, User, Warning, Waveform,
+  ArrowUUpLeft, Broadcast, Check, ClipboardText, Ear, Eye, HandPalm, Package, PaperPlaneTilt, Scan, SealCheck, ShieldCheck, User, Warning, Waveform,
 } from '@phosphor-icons/react';
 import type { AuditEvent, Hold, WorkOrder } from '../lib/api';
 import { Led } from './instrument';
@@ -8,7 +8,7 @@ import { Led } from './instrument';
 export function Brand({ sub }: { sub?: ReactNode }) {
   return (
     <a className="brand" href="/">
-      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden><path d="M5 8 L16 24 L27 8" fill="none" stroke="#9a9a9a" strokeWidth="2.4" strokeLinecap="round" /><circle cx="16" cy="24" r="3.6" fill="#fff" /></svg>
+      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden><path d="M5 7 L16 23 L27 7" fill="none" stroke="#0e1116" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /><circle cx="16" cy="24" r="4" fill="#2b6bff" /></svg>
       <span>Parallax</span>
       {sub ? <span className="crumb">/ {sub}</span> : null}
     </a>
@@ -89,21 +89,21 @@ export function Convergence({ o, compact }: { o: WorkOrder; compact?: boolean })
   const fConf = o.confirmations.field === o.revision; const cConf = o.confirmations.checker === o.revision;
   const W = 440; const H = compact ? 150 : 190; const midY = H / 2;
   const target = (ok: boolean | undefined, side: -1 | 1) => (ok ? midY : midY + side * (H * 0.36));
-  const col = (obs: string | undefined, ok: boolean, conf: boolean) => (!obs ? '#333' : ok ? (conf ? '#3ddc84' : '#d0d0d0') : '#ff3b30');
+  const col = (obs: string | undefined, ok: boolean, conf: boolean) => (!obs ? '#d9dce1' : ok ? (conf ? '#17a05d' : '#6b7280') : '#e5484d');
   const lane = (y0: number, y1: number) => `M 0 ${y0} C 130 ${y0}, 200 ${y1}, 330 ${y1}`;
   return (
     <div style={{ position: 'relative' }}>
       <svg className="conv" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H, marginLeft: 150, width: 'calc(100% - 150px)' }} role="img" aria-label={`Field sees ${f ?? 'nothing'}, checker sees ${c ?? 'nothing'}, order expects ${e}`}>
         <path className="lane" vectorEffect="non-scaling-stroke" d={lane(midY - H * 0.32, target(f ? fOk : undefined, -1))} stroke={col(f, fOk, fConf)} strokeDasharray={f ? undefined : '4 5'} />
         <path className="lane" vectorEffect="non-scaling-stroke" d={lane(midY + H * 0.32, target(c ? cOk : undefined, 1))} stroke={col(c, cOk, cConf)} strokeDasharray={c ? undefined : '4 5'} />
-        {f ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(midY - H * 0.32, target(fOk, -1))} stroke="#000" opacity={0.55} /> : null}
-        {c ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(midY + H * 0.32, target(cOk, 1))} stroke="#000" opacity={0.55} /> : null}
-        <ellipse cx={330} cy={midY} rx={(fOk && cOk ? 7 : 5) * 0.55} ry={fOk && cOk ? 7 : 5} fill={fOk && cOk ? (fConf && cConf ? '#3ddc84' : '#fff') : '#444'} />
+        {f ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(midY - H * 0.32, target(fOk, -1))} stroke="#fff" opacity={0.9} /> : null}
+        {c ? <path className="flow" vectorEffect="non-scaling-stroke" d={lane(midY + H * 0.32, target(cOk, 1))} stroke="#fff" opacity={0.9} /> : null}
+        <ellipse cx={330} cy={midY} rx={(fOk && cOk ? 7 : 5) * 0.55} ry={fOk && cOk ? 7 : 5} fill={fOk && cOk ? (fConf && cConf ? '#17a05d' : '#0e1116') : '#d9dce1'} />
       </svg>
       <div style={{ position: 'absolute', left: 0, top: `calc(${((midY - H * 0.32) / H) * 100}% - 15px)` }} className="row"><Lens who="Field" id={f} ok={fOk} conf={fConf} /></div>
       <div style={{ position: 'absolute', left: 0, top: `calc(${((midY + H * 0.32) / H) * 100}% - 15px)` }} className="row"><Lens who="Checker" id={c} ok={cOk} conf={cConf} /></div>
       <div style={{ position: 'absolute', right: 0, top: 'calc(50% - 20px)' }} className="col" >
-        <span className="label" style={{ textAlign: 'right' }}>Order expects</span>
+        <span className="label" style={{ textAlign: 'right' }}>Work order expects</span>
         <Plate id={e} size="md" state={fOk && cOk && fConf && cConf ? 'good' : undefined} />
       </div>
     </div>
@@ -112,18 +112,18 @@ export function Convergence({ o, compact }: { o: WorkOrder; compact?: boolean })
 function Lens({ who, id, ok, conf }: { who: string; id?: string; ok: boolean; conf: boolean }) {
   return (
     <span className="row" style={{ gap: 6 }}>
-      <span className="label" style={{ width: 66 }}>{who}</span>
+      <span className="label" style={{ width: 62 }}>{who}</span>
       <Plate id={id} size="sm" state={id ? (ok ? (conf ? 'good' : undefined) : 'bad') : undefined} />
-      {conf ? <SealCheck size={16} weight="fill" color="#3ddc84" aria-label="confirmed" /> : null}
+      {conf ? <SealCheck size={16} weight="fill" color="#17a05d" aria-label="confirmed" /> : null}
     </span>
   );
 }
 
 const CMD_ICON: Record<string, ReactNode> = {
-  observe: <Eye size={14} />, confirm: <CheckCircle size={14} />, hold: <HandPalm size={14} />, resume: <Waveform size={14} />,
-  propose_spare: <Package size={14} />, stores_readback: <Broadcast size={14} />, stores_confirm: <Package size={14} weight="fill" />,
-  record_progress: <ClipboardText size={14} />, attach_evidence: <Scan size={14} />, submit_for_review: <ClipboardText size={14} weight="fill" />,
-  return_job: <Prohibit size={14} />, approve_closure: <ShieldCheck size={14} weight="fill" />, change_expected_asset: <Warning size={14} />, voice_check: <Ear size={14} />,
+  observe: <Eye size={11} weight="bold" />, confirm: <Check size={11} weight="bold" />, hold: <HandPalm size={11} weight="bold" />, resume: <Waveform size={11} weight="bold" />,
+  propose_spare: <Package size={11} weight="bold" />, stores_readback: <Broadcast size={11} weight="bold" />, stores_confirm: <Check size={11} weight="bold" />,
+  record_progress: <ClipboardText size={11} weight="bold" />, attach_evidence: <Scan size={11} weight="bold" />, submit_for_review: <PaperPlaneTilt size={11} weight="bold" />,
+  return_job: <ArrowUUpLeft size={11} weight="bold" />, approve_closure: <ShieldCheck size={11} weight="bold" />, change_expected_asset: <Warning size={11} weight="bold" />, voice_check: <Ear size={11} weight="bold" />,
 };
 const VIA_LABEL: Record<string, string> = { live: 'Gemini Live', web: 'Web', enterprise: 'Gemini Enterprise', system: 'System' };
 const ROLE_LABEL: Record<string, string> = { field: 'Field tech', checker: 'Checker', stores: 'Stores', supervisor: 'Supervisor' };
@@ -141,33 +141,50 @@ export function describe(e: AuditEvent): string {
     case 'hold': return `Hold: ${a.reason}`;
     case 'return_job': return `Returned: ${a.reason}`;
     case 'approve_closure': return 'Approved closure';
+    case 'submit_for_review': return 'Submitted for review';
+    case 'resume': return 'Resumed the job';
     case 'change_expected_asset': return `Changed order asset to ${a.asset}`;
     case 'voice_check': { const v = e.args as { proposed?: string; heard?: string[] }; return `Second ear: heard ${(v.heard ?? []).join(' > ') || 'nothing'}, Gemini proposed ${v.proposed}`; }
     default: return e.command.replaceAll('_', ' ');
   }
 }
 
-export function AuditFeed({ events, limit = 40 }: { events: AuditEvent[]; limit?: number }) {
-  const list = [...events].reverse().slice(0, limit);
-  if (!list.length) return <div className="panel-b muted">No activity yet.</div>;
+const GOOD = new Set(['confirm', 'stores_confirm', 'approve_closure']);
+const TOOL: Record<string, string> = {
+  observe: 'report_observation', confirm: 'confirm_asset', propose_spare: 'request_spare', stores_readback: 'read_back_sku', stores_confirm: 'confirm_reservation',
+  attach_evidence: 'capture_evidence', record_progress: 'record_progress', submit_for_review: 'submit_for_review', hold: 'hold_job', resume: 'resume_job',
+  return_job: 'return_job', approve_closure: 'approve_closure', voice_check: 'second_ear', change_expected_asset: 'change_asset',
+};
+const at = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' });
+
+/** Every action as a step log: what was asked, what Parallax decided, who, through which channel, how fast. Newest first. */
+export function AuditFeed({ events, limit = 6 }: { events: AuditEvent[]; limit?: number }) {
+  const [all, setAll] = useState(false);
+  const list = [...events].reverse().slice(0, all ? 200 : limit);
+  if (!list.length) return <div className="muted" style={{ padding: '8px 0', fontSize: 13.5 }}>No activity yet. Actions from the floor appear here the moment they are checked.</div>;
   return (
-    <div className="feed">
-      {list.map(e => (
-        <div key={e.seq} className={`feed-i ${e.ok ? (['confirm', 'stores_confirm', 'approve_closure'].includes(e.command) ? 'good' : '') : 'bad'}`}>
-          <div className="ic">{CMD_ICON[e.command] ?? <User size={14} />}</div>
-          <div className="grow">
-            <div className="t">{describe(e)}</div>
-            <div className="m">{e.ok ? e.message : `Blocked: ${e.message}`}</div>
-            <div className="row" style={{ marginTop: 6, flexWrap: 'wrap', gap: 5 }}>
-              <span className="chip">{ROLE_LABEL[e.actor.role] ?? e.actor.role} · {e.actor.displayName}</span>
-              <span className={`chip ${e.actor.via === 'live' || e.actor.via === 'enterprise' ? 'accent' : ''}`}>{VIA_LABEL[e.actor.via] ?? e.actor.via}</span>
-              {e.revisionAfter !== e.revisionBefore ? <span className="chip">rev {e.revisionBefore} → {e.revisionAfter}</span> : null}
-              {e.timing?.latencyMs !== undefined ? <span className="chip accent">{(e.timing.latencyMs / 1000).toFixed(2)} s</span> : null}
+    <div className="log">
+      {list.map((e, i) => {
+        const ai = e.actor.via === 'live' || e.actor.via === 'enterprise';
+        const cls = !e.ok ? 'bad' : GOOD.has(e.command) ? 'ok' : ai ? 'ai' : '';
+        return (
+          <div key={e.seq} className={`log-i ${cls}`} style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
+            <div className="log-dot">{CMD_ICON[e.command] ?? <User size={11} />}</div>
+            <div className="log-t">{describe(e)}</div>
+            <div className="log-when">{at(e.at)}</div>
+            <div className="log-sub">{e.ok ? e.message : <><b style={{ fontWeight: 600 }}>Blocked</b> · {e.message}</>}</div>
+            <div className="log-meta">
+              {ai ? <span className="chip accent mono">{TOOL[e.command] ?? e.command}</span> : null}
+              <span className="chip">{e.actor.displayName} · {ROLE_LABEL[e.actor.role] ?? e.actor.role}</span>
+              <span className="chip">{VIA_LABEL[e.actor.via] ?? e.actor.via}</span>
+              {e.revisionAfter !== e.revisionBefore ? <span className="chip mono">rev {e.revisionBefore} → {e.revisionAfter}</span> : null}
+              {e.timing?.latencyMs !== undefined ? <span className="chip mono">{(e.timing.latencyMs / 1000).toFixed(2)} s</span> : null}
+              {!e.ok ? <span className="chip hold mono">{e.code}</span> : null}
             </div>
           </div>
-          <div className="faint mono" style={{ fontSize: 11 }}>{new Date(e.at).toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' })}</div>
-        </div>
-      ))}
+        );
+      })}
+      {events.length > limit ? <button className="btn sm ghost" style={{ marginTop: 6 }} onClick={() => setAll(a => !a)}>{all ? 'Show latest only' : `Show all ${events.length}`}</button> : null}
     </div>
   );
 }

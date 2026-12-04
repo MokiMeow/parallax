@@ -13,7 +13,7 @@ export function Labels() {
   const [qr, setQr] = useState<Record<string, string>>({});
   useEffect(() => { void Promise.all(LABELS.map(async l => [l.id, await QRCode.toDataURL(`PARALLAX:${l.id}`, { margin: 1, width: 240 })] as const)).then(x => setQr(Object.fromEntries(x))); }, []);
   return (
-    <div style={{ background: '#fff', color: '#111', minHeight: '100%', padding: 24 }}>
+    <div style={{ background: '#fff', color: '#111', minHeight: '100vh', padding: 24 }}>
       <style>{'@media print { .noprint { display: none } @page { margin: 12mm } }'}</style>
       <div className="noprint row" style={{ marginBottom: 16 }}><b>Parallax demo labels</b><span style={{ color: '#666' }}>Print, cut and tape to the props. Synthetic IDs only.</span><div className="grow" /><button className="btn" style={{ background: '#111', color: '#fff' }} onClick={() => window.print()}>Print</button></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>

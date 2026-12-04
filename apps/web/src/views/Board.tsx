@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowCounterClockwise, Image, Key, ShieldCheck, Sparkle } from '@phosphor-icons/react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ArrowCounterClockwise, ArrowSquareOut, CheckCircle, CircleDashed, ClockCounterClockwise, Gauge, Image as ImageIcon, Key, Package, ShieldCheck, Sparkle, SpinnerGap, Tag, WarningCircle } from '@phosphor-icons/react';
 import { AuditFeed, Brand, Convergence, Holds, Plate, StatusPill, Steps, describe, statusOf, who } from '../components/ui';
-import { Clock, DotNum, Led, Seg, Ticker } from '../components/instrument';
-import { evidenceUrl, getInventory, getMetrics, listOrders, resetDemo, sendCommand, subscribe, type AuditEvent, type Inventory, type WorkOrder } from '../lib/api';
+import { Clock, Led, Seg, useCountUp } from '../components/instrument';
+import { DecisionInbox } from '../vendor/affectui/decision-inbox';
+import { evidenceUrl, getInventory, getMetrics, listOrders, resetDemo, sendCommand, subscribe, type Inventory, type WorkOrder } from '../lib/api';
 
 interface Metrics { overall: { timeToConfirmMs: number | null; falseHolds: number; wrongSpareBlocks: number; readbackMismatches: number; returnedJobs: number; holdsByCode: Record<string, number>; toolCallLatencyMs: { p50: number | null; p95: number | null }; commandsByChannel: Record<string, number> } }
+const NEXT: Record<string, string> = { verifying: 'Next: both workers read the asset tag', verified: 'Next: request the approved spare', in_progress: 'Next: finish the job and attach evidence', awaiting_review: 'Next: supervisor review' };
 const secs = (ms: number | null | undefined) => (ms === null || ms === undefined ? undefined : ms / 1000);
-type Ev = AuditEvent & { orderId: string };
-const VIA: Record<string, string> = { live: 'Gemini Live', enterprise: 'Gemini Enterprise', web: 'web', system: 'system' };
+const hhmm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '');
 
 export function Board() {
   const [orders, setOrders] = useState<Record<string, WorkOrder>>({});
@@ -23,198 +24,217 @@ export function Board() {
     refreshMetrics();
     return subscribe(o => { setOrders(p => ({ ...p, [o.id]: o })); refreshMetrics(); }, setInv);
   }, []);
-  const list = Object.values(orders).sort((a, b) => a.id.localeCompare(b.id));
+  const list = useMemo(() => Object.values(orders).sort((a, b) => a.id.localeCompare(b.id)), [orders]);
   const o = orders[sel];
-  const all: Ev[] = useMemo(() => list.flatMap(x => x.audit.map(e => ({ ...e, orderId: x.id }))).sort((a, b) => a.at.localeCompare(b.at)), [list]);
+  const groups = {
+    need: list.filter(x => !x.closure && (x.holds.length || x.review?.state === 'pending')),
+    open: list.filter(x => !x.closure && !x.holds.length && x.review?.state !== 'pending'),
+    done: list.filter(x => x.closure),
+  };
+  const heardBlocks = list.reduce((n, x) => n + x.audit.filter(e => e.code === 'HEARD_MISMATCH' || e.code === 'CAMERA_MISMATCH').length, 0);
   const ov = m?.overall;
-  const ttc = secs(ov?.timeToConfirmMs);
-  const holdsOpen = list.reduce((n, x) => n + x.holds.length, 0);
-  const heardBlocks = all.filter(e => e.code === 'HEARD_MISMATCH').length;
-
-  const tickerItems = all.slice(-12).reverse().map(e => (
-    <><b>{e.orderId}</b> <span className={e.ok ? '' : 'bad'}>{e.ok ? '' : 'Blocked: '}{describe(e)}</span> · {e.actor.displayName} via {VIA[e.actor.via] ?? e.actor.via}</>
-  ));
 
   return (
-    <>
-      <div className="topbar">
-        <Brand sub={<b>Control room</b>} />
-        <span className="label" style={{ marginLeft: 6 }}>Unit 3 · Cooling water bay</span>
+    <div className="shell">
+      <aside className="side">
+        <Brand />
+        <button className={`nav-i ${tab === 'order' ? 'on' : ''}`} onClick={() => setTab('order')}><Gauge size={16} />Control room</button>
+        <button className={`nav-i ${tab === 'handover' ? 'on' : ''}`} onClick={() => setTab('handover')}><ClockCounterClockwise size={16} />Shift handover</button>
+        <a className="nav-i" href="/proof"><ShieldCheck size={16} />How it decides<ArrowSquareOut size={12} className="n" /></a>
+        <a className="nav-i" href="/labels"><Tag size={16} />Print tag labels<ArrowSquareOut size={12} className="n" /></a>
+        <Group title="Needs attention" need orders={groups.need} sel={sel} onSel={id => { setSel(id); setTab('order'); }} />
+        <Group title="In progress" orders={groups.open} sel={sel} onSel={id => { setSel(id); setTab('order'); }} />
+        <Group title="Closed this shift" orders={groups.done} sel={sel} onSel={id => { setSel(id); setTab('order'); }} />
         <div className="grow" />
-        <span className="label row" style={{ gap: 7 }}><Led kind={holdsOpen ? 'hold' : 'ok'} />{holdsOpen ? `${holdsOpen} hold${holdsOpen > 1 ? 's' : ''} open` : 'No holds'}</span>
-        <Clock />
-        <a className="btn ghost sm" href="/proof">Proof</a>
-        <div className="tabs"><button className={`tab ${tab === 'order' ? 'on' : ''}`} onClick={() => setTab('order')}>Live</button><button className={`tab ${tab === 'handover' ? 'on' : ''}`} onClick={() => setTab('handover')}>Handover</button></div>
-      </div>
-      <Ticker items={tickerItems.length ? tickerItems : [<>Waiting for the first action from the floor</>]} seconds={Math.max(30, tickerItems.length * 6)} />
-      <div className="page">
-        {tab === 'handover' ? <Handover orders={list} inv={inv} /> : (
-          <div className="bento">
-            {o ? (
-              <div className="panel scan span-8 row-2" style={{ display: 'flex', flexDirection: 'column' }}>
-                <span className="corner">REV {o.revision} · LIVE</span>
-                <div className="panel-b col" style={{ gap: 6, paddingBottom: 0 }}>
-                  <div className="row label" style={{ gap: 10 }}><span>{o.id}</span><span>·</span><span>{o.site}</span></div>
-                  <div className="row" style={{ alignItems: 'flex-start' }}>
-                    <div style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em', color: 'var(--display)', lineHeight: 1.15 }} className="grow">{o.title}</div>
-                    <StatusPill status={statusOf(o)} />
+        <div className="faint" style={{ fontSize: 11.5, padding: '12px 9px 2px' }}>Unit 3 · Cooling water bay · Shift A<br />Synthetic site data for the prototype</div>
+      </aside>
+
+      <main className="main">
+        <div className="main-h">
+          <span className="crumb">{tab === 'handover' ? <b>Shift handover</b> : <>Work orders <span className="faint">/</span> <b className="mono">{o?.id ?? ''}</b></>}</span>
+          <div className="grow" />
+          <Clock />
+          {tab === 'order' && o ? <a className="btn sm" href={`/field?order=${o.id}`} target="_blank" rel="noreferrer">Open field view</a> : null}
+        </div>
+
+        {tab === 'handover' ? <div className="main-b" style={{ gridTemplateColumns: 'minmax(0, 860px)' }}><Handover orders={list} inv={inv} /></div> : !o ? <div className="main-b muted">Loading work orders…</div> : (
+          <div className="main-b">
+            <div className="col" style={{ gap: 16, minWidth: 0 }}>
+              <header className="col" style={{ gap: 6, animation: 'enter .35s var(--out)' }} key={o.id}>
+                <div className="row eyebrow" style={{ gap: 8 }}><span>{o.id}</span><span>·</span><span>{o.site}</span><span>·</span><span>Rev {o.revision}</span></div>
+                <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
+                  <h1 className="grow" style={{ fontSize: 28, lineHeight: 1.15, letterSpacing: '-0.03em' }}>{o.title}</h1>
+                  <StatusPill status={statusOf(o)} />
+                </div>
+                <div className="muted">Approved spare <span className="mono ink">{o.approvedSku}</span>{o.task !== o.title ? ` · ${o.task}` : ''}</div>
+              </header>
+
+              {o.holds.length ? <Holds holds={o.holds} /> : null}
+
+              <section className="panel">
+                <div className="panel-h">Two lines of sight<span className="sub">· both people must read the tag the order expects</span></div>
+                <div className="panel-b" style={{ paddingTop: 18 }}><Convergence o={o} /></div>
+                <div className="divider" />
+                <div className="panel-b"><Steps o={o} /></div>
+              </section>
+
+              <div className="stats">
+                <Stat k="Time to confirm asset" v={secs(ov?.timeToConfirmMs)} digits={1} unit="s" none="After both confirm" />
+                <Stat k="Voice to checked action" v={secs(ov?.toolCallLatencyMs.p50)} digits={2} unit="s" h="p50" none="After a spoken action" />
+                <Stat k="Second-ear blocks" v={heardBlocks} h={`False holds ${ov?.falseHolds ?? 0}`} bad={heardBlocks > 0} />
+                <Stat k="Wrong spares stopped" v={ov?.wrongSpareBlocks ?? 0} bad={(ov?.wrongSpareBlocks ?? 0) > 0} />
+                <Stat k="Readback mismatches" v={ov?.readbackMismatches ?? 0} bad={(ov?.readbackMismatches ?? 0) > 0} />
+                <Stat k="Returned for evidence" v={ov?.returnedJobs ?? 0} />
+              </div>
+
+              <section className="panel">
+                <div className="panel-h">Activity<span className="sub">· {o.audit.length} checked actions</span><div className="grow" /><span className="row faint" style={{ fontWeight: 400, fontSize: 12, gap: 12 }}><span className="row" style={{ gap: 5 }}><Led kind="on" />Gemini</span><span className="row" style={{ gap: 5 }}><Led kind="ok" />Confirmed</span><span className="row" style={{ gap: 5 }}><Led kind="hold" />Blocked</span></span></div>
+                <div className="panel-b" style={{ paddingTop: 6 }}><AuditFeed events={o.audit} /></div>
+              </section>
+            </div>
+
+            <div className="rail">
+              <Decision o={o} />
+              <section className="panel">
+                <div className="panel-h"><Package size={15} />Spare<div className="grow" />{o.reservation ? <span className="chip">{o.reservation.state.replaceAll('_', ' ')}</span> : null}</div>
+                <div className="panel-b col" style={{ gap: 12 }}>
+                  {o.reservation ? (<>
+                    <div className="row" style={{ gap: 12 }}><Plate id={o.reservation.sku} size="md" state={o.reservation.state === 'reserved' || o.reservation.state === 'consumed' ? 'good' : undefined} /><div style={{ fontSize: 13 }}><div className="ink">{inv[o.reservation.sku]?.name}</div><div className="muted">Requested by {who(o, o.reservation.proposedBy)}</div></div></div>
+                    {o.reservation.readback ? <div className="row" style={{ fontSize: 13, gap: 8 }}><Led kind={o.reservation.readback.matched ? 'ok' : 'hold'} />Stores read back <span className="mono ink">{o.reservation.readback.sku}</span>{o.reservation.readback.matched ? '· matched' : '· mismatch'}</div> : <div className="row muted" style={{ fontSize: 13, gap: 8 }}><Led kind="on" />Waiting for stores to read it back</div>}
+                  </>) : <div className="muted" style={{ fontSize: 13.5 }}>Not requested yet. Stores issues a kit only after both people confirm the asset.</div>}
+                  <div>
+                    <div className="row" style={{ fontSize: 12.5, marginBottom: 7 }}><span className="muted grow">Free stock of {o.approvedSku}</span><span className="mono ink">{(inv[o.approvedSku]?.onHand ?? 0) - (inv[o.approvedSku]?.reserved ?? 0)} of {inv[o.approvedSku]?.onHand ?? 0}</span></div>
+                    <Seg n={Math.max(1, inv[o.approvedSku]?.onHand ?? 0)} filled={(inv[o.approvedSku]?.onHand ?? 0) - (inv[o.approvedSku]?.reserved ?? 0)} tone="ok" />
                   </div>
                 </div>
-                <div className="panel-b grow" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                  <div className="label" style={{ marginBottom: 6 }}>Parallax · two lines of sight against the order</div>
-                  <Convergence o={o} />
-                </div>
-                <div className="panel-b" style={{ borderTop: '1px solid var(--line)' }}><Steps o={o} /></div>
-              </div>
-            ) : <div className="panel panel-b span-8 row-2 muted">Loading orders…</div>}
-
-            <div className="span-4 row-2 kpis">
-              <Kpi k="Time to confirm asset" corner="P50" empty={ttc === undefined ? 'After both workers confirm' : undefined}><DotNum value={ttc} digits={ttc !== undefined && ttc < 10 ? 1 : 0} unit="s" size={44} /></Kpi>
-              <Kpi k="Voice to action" corner="P50" empty={secs(ov?.toolCallLatencyMs.p50) === undefined ? 'After the first spoken action' : undefined}><DotNum value={secs(ov?.toolCallLatencyMs.p50)} digits={2} unit="s" size={44} /></Kpi>
-              <Kpi k="Wrong spares stopped" corner="SAFETY"><DotNum value={ov?.wrongSpareBlocks ?? 0} size={44} /><Seg n={8} filled={ov?.wrongSpareBlocks ?? 0} /></Kpi>
-              <Kpi k="Readback mismatches caught" corner="STORES"><DotNum value={ov?.readbackMismatches ?? 0} size={44} /><Seg n={8} filled={ov?.readbackMismatches ?? 0} /></Kpi>
-              <Kpi k="Jobs returned for evidence" corner="REVIEW"><DotNum value={ov?.returnedJobs ?? 0} size={44} /><Seg n={8} filled={ov?.returnedJobs ?? 0} /></Kpi>
-              <Kpi k="Second-ear blocks" sub={`False holds ${ov?.falseHolds ?? 0}`} corner="VOICE"><DotNum value={heardBlocks} size={44} /><Seg n={8} filled={heardBlocks} /></Kpi>
-            </div>
-
-            {o ? (<>
-              <div className="panel span-4">
-                <div className="panel-h">{o.closure ? 'Closure' : 'Exceptions'}<div className="grow" />{o.holds.length ? <span style={{ color: 'var(--hold)' }}>{o.holds.length} open</span> : null}</div>
-                <div className="panel-b col">
-                  {o.closure ? (
-                    <div className="row" style={{ gap: 12 }}>
-                      <ShieldCheck size={28} color="var(--ok)" weight="fill" />
-                      <div><div style={{ fontWeight: 600, color: 'var(--display)' }}>Closed · <span className="mono">{o.closure.receiptId}</span></div><div className="muted" style={{ fontSize: 12.5 }}>Approved by {who(o, o.closure.by)} at revision {o.closure.revision}<br />{new Date(o.closure.at).toLocaleString('en-IN')}</div></div>
-                    </div>
-                  ) : o.holds.length ? <Holds holds={o.holds} /> : <div className="row muted" style={{ gap: 8 }}><Led kind="ok" />Nothing blocking this order.</div>}
-                </div>
-              </div>
-              <div className="panel span-4">
-                <div className="panel-h">Spare<div className="grow" />{o.reservation ? <span>{o.reservation.state.replaceAll('_', ' ')}</span> : null}</div>
-                <div className="panel-b col" style={{ gap: 10 }}>
-                  {o.reservation ? (<>
-                    <div className="row" style={{ gap: 12 }}><Plate id={o.reservation.sku} size="md" state={o.reservation.state === 'reserved' || o.reservation.state === 'consumed' ? 'good' : undefined} /><div className="muted" style={{ fontSize: 12.5 }}>{inv[o.reservation.sku]?.name}<br />requested by {who(o, o.reservation.proposedBy)}</div></div>
-                    {o.reservation.readback ? <div className="row" style={{ fontSize: 13, gap: 8 }}><Led kind={o.reservation.readback.matched ? 'ok' : 'hold'} />Readback <span className="mono">{o.reservation.readback.sku}</span>{o.reservation.readback.matched ? 'matched' : 'mismatch'} · {who(o, o.reservation.readback.by)}</div> : <div className="row muted" style={{ fontSize: 13, gap: 8 }}><Led kind="on" />Waiting for stores readback</div>}
-                  </>) : <div className="muted">Not requested yet. Approved spare <span className="mono" style={{ color: 'var(--text)' }}>{o.approvedSku}</span>.</div>}
-                  <div className="label" style={{ marginTop: 4 }}>Free stock {o.approvedSku}</div>
-                  <Seg n={6} filled={(inv[o.approvedSku]?.onHand ?? 0) - (inv[o.approvedSku]?.reserved ?? 0)} tone="ok" />
-                </div>
-              </div>
-              <div className="panel span-4">
-                <div className="panel-h"><Image size={13} /> Evidence</div>
+              </section>
+              <section className="panel">
+                <div className="panel-h"><ImageIcon size={15} />Evidence</div>
                 <div className="panel-b row" style={{ gap: 10, alignItems: 'flex-start' }}>
-                  <Shot label="Part tag" uri={o.evidence.partTag?.uri} note={o.evidence.partTag ? `Read ${o.evidence.partTag.read}${o.evidence.partTag.matches ? '' : ' · mismatch'}` : 'Missing'} bad={o.evidence.partTag ? !o.evidence.partTag.matches : false} />
+                  <Shot label="Part tag" uri={o.evidence.partTag?.uri} note={o.evidence.partTag ? `Read ${o.evidence.partTag.read}` : 'Missing'} bad={o.evidence.partTag ? !o.evidence.partTag.matches : false} />
                   <Shot label="Completion" uri={o.evidence.completionPhoto?.uri} note={o.evidence.completionPhoto ? 'Attached' : 'Missing'} />
                 </div>
-              </div>
-            </>) : null}
-
-            <div className="panel span-4">
-              <div className="panel-h">Work orders<div className="grow" /><span>{list.length}</span></div>
-              <div style={{ marginTop: 12 }}>
-                {list.map(x => (
-                  <button key={x.id} className={`order-li ${x.id === sel ? 'on' : ''}`} onClick={() => setSel(x.id)}>
-                    <span className="mono" style={{ fontWeight: 700, color: 'var(--display)' }}>{x.id}</span><StatusPill status={statusOf(x)} />
-                    <span className="muted" style={{ fontSize: 13, gridColumn: '1 / -1' }}>{x.title}</span>
-                    {x.holds[0] ? <span style={{ fontSize: 12, gridColumn: '1 / -1', color: '#ff8a82' }}>{x.holds[0].message}</span> : null}
-                  </button>
-                ))}
-              </div>
+              </section>
               <Supervisor o={o} />
-            </div>
-            <div className="panel span-5">
-              <div className="panel-h">Activity · {o?.id}<div className="grow" /><span>{o?.audit.length ?? 0} actions</span></div>
-              <div className="scroll" style={{ maxHeight: 520, marginTop: 12 }}><AuditFeed events={o?.audit ?? []} /></div>
-            </div>
-            <div className="panel span-3">
-              <div className="panel-h">Every action, one dot</div>
-              <div className="panel-b col" style={{ gap: 14 }}>
-                <DotField events={all} />
-                <div className="col" style={{ gap: 6, fontSize: 12.5 }}>
-                  {(['live', 'enterprise', 'web'] as const).map(k => (
-                    <div key={k} className="row"><Dot via={k} ok /><span className="grow muted">{k === 'live' ? 'Gemini Live (voice)' : k === 'enterprise' ? 'Gemini Enterprise (supervisor)' : 'Web and scan fallback'}</span><span className="mono">{ov?.commandsByChannel[k] ?? 0}</span></div>
-                  ))}
-                  <div className="row"><Dot via="live" ok={false} /><span className="grow muted">Blocked by the rules</span><span className="mono">{all.filter(e => !e.ok).length}</span></div>
-                </div>
-              </div>
             </div>
           </div>
         )}
-        <div className="label" style={{ marginTop: 20 }}>{all.length} recorded actions across {list.length} orders · synthetic site data for the prototype</div>
-      </div>
-    </>
-  );
-}
-
-function Kpi({ k, corner, children, empty, sub }: { k: string; corner: string; children: ReactNode; empty?: string; sub?: string }) {
-  return (
-    <div className="panel scan kpi">
-      <span className="corner">{corner}</span>
-      {empty ? <div className="kpi-empty"><Led kind="off" />{empty}</div> : <div className="col" style={{ gap: 10 }}>{children}</div>}
-      <div className="k">{k}{sub ? <span className="faint" style={{ display: 'block', fontSize: 11.5, marginTop: 2 }}>{sub}</span> : null}</div>
+      </main>
     </div>
   );
 }
 
-function Dot({ via, ok }: { via: string; ok: boolean }) {
-  const style: CSSProperties = !ok ? { background: 'var(--hold)', boxShadow: '0 0 6px rgba(255,59,48,.7)' } : via === 'live' ? { background: '#fff' } : via === 'enterprise' ? { background: 'transparent', boxShadow: 'inset 0 0 0 1.5px #fff' } : { background: '#555' };
-  return <i style={{ width: 9, height: 9, borderRadius: '50%', display: 'inline-block', flex: 'none', ...style }} />;
+function Group({ title, orders, sel, onSel, need }: { title: string; orders: WorkOrder[]; sel: string; onSel: (id: string) => void; need?: boolean }) {
+  if (!orders.length) return null;
+  return (
+    <>
+      <div className="side-g"><span>{title}</span><span className={need ? 'need' : ''}>{orders.length}</span></div>
+      {orders.map(x => {
+        const st = statusOf(x);
+        const icon = st === 'on_hold' ? <WarningCircle size={16} weight="fill" color="var(--hold)" /> : st === 'closed' ? <CheckCircle size={16} weight="fill" color="var(--ok)" /> : st === 'awaiting_review' ? <ShieldCheck size={16} color="var(--accent)" /> : st === 'verifying' ? <CircleDashed size={16} color="var(--muted)" /> : <SpinnerGap size={16} color="var(--accent)" />;
+        return (
+          <button key={x.id} className={`order-li ${x.id === sel ? 'on' : ''}`} onClick={() => onSel(x.id)} title={x.holds[0]?.message ?? x.title}>
+            {icon}
+            <span className="t">{x.title}</span>
+            <span className="when">{hhmm(x.audit.at(-1)?.at)}</span>
+            <span className="id">{x.id}{x.holds[0] ? <span style={{ color: 'var(--hold-ink)', fontFamily: 'var(--sans)' }}> · {x.holds[0].code.replaceAll('_', ' ').toLowerCase()}</span> : null}</span>
+          </button>
+        );
+      })}
+    </>
+  );
 }
 
-function DotField({ events }: { events: Ev[] }) {
-  const cells = 96;
-  const shown = events.slice(-cells);
+function Stat({ k, v, digits = 0, unit, h, none, bad }: { k: string; v?: number; digits?: number; unit?: string; h?: string; none?: string; bad?: boolean }) {
+  const n = useCountUp(v ?? 0, 700);
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: 7 }} aria-label={`${events.length} actions`}>
-      {Array.from({ length: cells }, (_, i) => {
-        const e = shown[i];
-        return <span key={i} title={e ? `${e.orderId} · ${describe(e)}` : undefined} style={{ display: 'grid', placeItems: 'center', height: 10, animation: e ? `enter .4s var(--out) ${i * 12}ms both` : undefined }}>{e ? <Dot via={e.actor.via} ok={e.ok} /> : <i style={{ width: 3, height: 3, borderRadius: '50%', background: '#2a2a2a' }} />}</span>;
-      })}
+    <div className={`stat ${bad ? 'bad' : ''}`}>
+      <div className="k">{k}</div>
+      {v === undefined ? <div className="v none">–</div> : <div className="v">{n.toFixed(digits)}{unit ? <span className="u">{unit}</span> : null}</div>}
+      <div className="h">{v === undefined ? none : h ?? ' '}</div>
     </div>
   );
 }
 
 function Shot({ label, uri, note, bad }: { label: string; uri?: string; note: string; bad?: boolean }) {
   return (
-    <div className="col" style={{ gap: 7, flex: 1 }}>
-      <div style={{ aspectRatio: '4/3', borderRadius: 10, overflow: 'hidden', background: 'repeating-linear-gradient(135deg, #0f0f0f 0 6px, #141414 6px 12px)', border: `1px solid ${bad ? 'var(--hold)' : 'var(--line2)'}`, display: 'grid', placeItems: 'center' }}>
-        {uri ? <img src={evidenceUrl(uri)} alt={label} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span className="label">No photo</span>}
+    <div className="col" style={{ gap: 7, flex: 1, minWidth: 0 }}>
+      <div style={{ aspectRatio: '4/3', borderRadius: 10, overflow: 'hidden', background: 'var(--s2)', border: `1px ${uri ? 'solid' : 'dashed'} ${bad ? 'var(--hold)' : 'var(--line2)'}`, display: 'grid', placeItems: 'center' }}>
+        {uri ? <img src={evidenceUrl(uri)} alt={label} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <ImageIcon size={20} color="var(--line3)" />}
       </div>
-      <div className="row" style={{ fontSize: 12.5, gap: 7 }}><Led kind={uri ? (bad ? 'hold' : 'ok') : 'off'} /><b style={{ fontWeight: 500 }}>{label}</b> <span className={bad ? '' : 'muted'} style={bad ? { color: 'var(--hold)' } : undefined}>{note}</span></div>
+      <div style={{ fontSize: 12.5 }}><div className="ink" style={{ fontWeight: 500 }}>{label}</div><div style={{ color: bad ? 'var(--hold-ink)' : 'var(--muted)' }}>{note}{bad ? ' · mismatch' : ''}</div></div>
     </div>
   );
 }
 
-/** Local fallback so the full loop can be tested without Gemini Enterprise. The real path is the ADK agent. */
-function Supervisor({ o }: { o?: WorkOrder }) {
-  const [key, setKey] = useState(sessionStorage.getItem('parallax.admin') ?? '');
+/** What the supervisor has to decide right now. The real path is the ADK agent in Gemini Enterprise. */
+function Decision({ o }: { o: WorkOrder }) {
+  const [key] = useAdminKey();
   const [msg, setMsg] = useState('');
-  const [reason, setReason] = useState('Completion photo does not show the seal. Retake it.');
-  if (!o) return null;
+  const pending = o.review?.state === 'pending' && !o.closure;
+  if (o.closure) {
+    return (
+      <section className="panel" style={{ borderColor: 'var(--ok-line)' }}>
+        <div className="panel-b row" style={{ gap: 12, alignItems: 'flex-start' }}>
+          <ShieldCheck size={26} weight="fill" color="var(--ok)" />
+          <div style={{ fontSize: 13 }}><div className="ink" style={{ fontWeight: 600, fontSize: 14 }}>Closed · <span className="mono">{o.closure.receiptId}</span></div><div className="muted">Approved by {who(o, o.closure.by)} at revision {o.closure.revision}, {new Date(o.closure.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })}</div></div>
+        </div>
+      </section>
+    );
+  }
+  if (!pending) {
+    return (
+      <section className="panel">
+        <div className="panel-b row" style={{ gap: 10, fontSize: 13 }}><Led kind="off" /><span className="muted">No decision needed. The supervisor is asked once the job is submitted with evidence.</span></div>
+      </section>
+    );
+  }
   const run = async (command: string, args: Record<string, unknown> = {}) => {
-    try { const r = await sendCommand(o.id, command, args, o.revision, { adminKey: key }); setMsg(r.result.ok ? r.result.message : `Blocked: ${r.result.message}${r.result.missing?.length ? ` (${r.result.missing.join(', ')})` : ''}`); } catch (e) { setMsg((e as Error).message); }
+    try { const r = await sendCommand(o.id, command, args, o.revision, { adminKey: key }); setMsg(r.result.ok ? r.result.message : `Blocked: ${r.result.message}`); } catch (e) { setMsg((e as Error).message); }
   };
   return (
-    <details style={{ borderTop: '1px solid var(--line)', padding: '12px 16px' }}>
-      <summary className="label row" style={{ gap: 6, cursor: 'pointer', listStyle: 'none' }}><Key size={12} /> Supervisor fallback (local only)</summary>
-      <div className="col" style={{ marginTop: 10 }}>
-        <div className="faint" style={{ fontSize: 12 }}>The supervisor normally approves in Gemini Enterprise. This exists for local testing.</div>
-        <input className="input" style={{ height: 36 }} type="password" placeholder="Admin key" value={key} onChange={e => { setKey(e.target.value); sessionStorage.setItem('parallax.admin', e.target.value); }} />
-        {key ? (<>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <button className="btn sm" onClick={() => void run('approve_closure')}>Approve closure</button>
-            <button className="btn sm danger" onClick={() => void run('return_job', { reason })}>Return</button>
-            <button className="btn sm ghost" onClick={() => void resetDemo(key).then(() => setMsg('Demo data reset.')).catch(e => setMsg((e as Error).message))}><ArrowCounterClockwise size={14} />Reset</button>
+    <div className="col" style={{ gap: 8 }}>
+      {key ? (
+        <DecisionInbox key={o.id + o.revision} decisions={[{ id: o.id, title: `Approve closure of ${o.id}?`, detail: `Part tag ${o.evidence.partTag?.read ?? 'missing'} · completion photo ${o.evidence.completionPhoto ? 'attached' : 'missing'}`, primary: 'Approve', secondary: 'Return' }]}
+          onDecide={(_, a) => void (a === 'primary' ? run('approve_closure') : run('return_job', { reason: 'Completion photo does not show the seal face. Retake.' }))} />
+      ) : (
+        <section className="panel" style={{ borderColor: 'var(--accent-line)' }}>
+          <div className="panel-b col" style={{ gap: 6, fontSize: 13 }}>
+            <div className="row ink" style={{ fontWeight: 600, fontSize: 14, gap: 8 }}><Led kind="on" />Waiting for the supervisor</div>
+            <div className="muted">Asked in Gemini Enterprise. The agent shows the evidence and needs an explicit yes before the server closes the order.</div>
           </div>
-          <input className="input" style={{ height: 34, fontSize: 12 }} value={reason} onChange={e => setReason(e.target.value)} />
-        </>) : null}
+        </section>
+      )}
+      {msg ? <div style={{ fontSize: 12.5 }} className="muted">{msg}</div> : null}
+    </div>
+  );
+}
+
+function useAdminKey(): [string, (k: string) => void] {
+  const [key, setKey] = useState(sessionStorage.getItem('parallax.admin') ?? '');
+  useEffect(() => { const f = () => setKey(sessionStorage.getItem('parallax.admin') ?? ''); window.addEventListener('parallax-admin', f); return () => window.removeEventListener('parallax-admin', f); }, []);
+  return [key, (k: string) => { sessionStorage.setItem('parallax.admin', k); setKey(k); window.dispatchEvent(new Event('parallax-admin')); }];
+}
+
+/** Local-only fallback so the loop can be tested without Gemini Enterprise. */
+function Supervisor({ o }: { o: WorkOrder }) {
+  const [key, setKey] = useAdminKey();
+  const [msg, setMsg] = useState('');
+  return (
+    <details className="panel" style={{ padding: '12px 16px' }}>
+      <summary className="row muted" style={{ gap: 7, cursor: 'pointer', listStyle: 'none', fontSize: 12.5 }}><Key size={13} />Local supervisor controls</summary>
+      <div className="col" style={{ marginTop: 10, gap: 8 }}>
+        <div className="faint" style={{ fontSize: 12 }}>For testing without Gemini Enterprise. Needs the server's admin key.</div>
+        <input className="input" style={{ height: 34 }} type="password" placeholder="Admin key" value={key} onChange={e => setKey(e.target.value)} />
+        {key ? <button className="btn sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => void resetDemo(key).then(() => setMsg('Demo data reset.')).catch(e => setMsg((e as Error).message))}><ArrowCounterClockwise size={14} />Reset demo data</button> : null}
         {msg ? <div style={{ fontSize: 12 }}>{msg}</div> : null}
+        <div className="faint" style={{ fontSize: 11.5 }}>{o.id} · revision {o.revision}</div>
       </div>
     </details>
   );
 }
 
-interface Note { text: string; lang: 'en' | 'hi'; model: string; generatedAt: string; sourceRevision?: number | string }
+interface Note { text: string; lang: 'en' | 'hi'; model: string; generatedAt: string }
 /** Gemini writes the handover from recorded facts only; the server checks every ID it mentions. */
 function GeminiNote() {
   const [lang, setLang] = useState<'en' | 'hi'>('en');
@@ -230,42 +250,43 @@ function GeminiNote() {
   };
   const n = notes[lang];
   return (
-    <div className="panel scan">
-      <div className="panel-h"><Sparkle size={13} />Handover note<div className="grow" />
-        <div className="tabs" style={{ padding: 2 }}>{(['en', 'hi'] as const).map(l => <button key={l} className={`tab ${lang === l ? 'on' : ''}`} onClick={() => (notes[l] ? setLang(l) : void run(l))}>{l === 'en' ? 'English' : 'हिन्दी'}</button>)}</div>
+    <section className="panel" style={{ borderColor: n ? 'var(--accent-line)' : undefined }}>
+      <div className="panel-h"><Sparkle size={15} color="var(--accent)" weight="fill" />Handover note<span className="sub">· written by Gemini from the record</span><div className="grow" />
+        <div className="tabs">{(['en', 'hi'] as const).map(l => <button key={l} className={`tab ${lang === l ? 'on' : ''}`} onClick={() => (notes[l] ? setLang(l) : void run(l))}>{l === 'en' ? 'English' : 'हिन्दी'}</button>)}</div>
       </div>
-      <div className="panel-b col" style={{ gap: 12 }}>
-        {n ? <div className="note" lang={lang}>{n.text}</div> : <div className="muted">{busy ? 'Writing from the recorded facts…' : 'One paragraph for the next shift, written from the record below. Nothing is added that the record does not hold.'}</div>}
-        {err ? <div className="row" style={{ color: 'var(--hold)', fontSize: 13 }}><Led kind="hold" />{err}</div> : null}
+      <div className="panel-b col" style={{ gap: 14 }}>
+        {n ? <div className="note" lang={lang} key={lang + n.generatedAt} style={{ animation: 'enter .35s var(--out)' }}>{n.text}</div> : <div className="muted">{busy ? 'Writing from the recorded facts…' : 'One note for the incoming shift, from the record below. Gemini may not add anything the record does not hold; every ID it writes is checked.'}</div>}
+        {err ? <div className="row" style={{ color: 'var(--hold-ink)', fontSize: 13 }}><Led kind="hold" />{err}</div> : null}
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-          <button className="btn sm" disabled={busy} onClick={() => void run(lang)}><Sparkle size={14} />{n ? 'Rewrite' : busy ? 'Writing' : 'Write with Gemini'}</button>
-          {n ? <span className="label" style={{ textTransform: 'none', letterSpacing: 0 }}>{n.model === 'template' ? 'Template (no Gemini configured)' : n.model} · {new Date(n.generatedAt).toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' })} IST · IDs checked against the record</span> : null}
+          <button className={`btn sm ${n ? '' : 'accent'}`} disabled={busy} onClick={() => void run(lang)}>{busy ? <SpinnerGap size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Sparkle size={14} />}{n ? 'Rewrite' : busy ? 'Writing' : 'Write with Gemini'}</button>
+          {n ? <span className="faint" style={{ fontSize: 12 }}>{n.model === 'template' ? 'Template (Gemini unavailable)' : n.model} · {new Date(n.generatedAt).toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' })} IST · IDs checked against the record</span> : null}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
 function Handover({ orders, inv }: { orders: WorkOrder[]; inv: Inventory }) {
   return (
-    <div className="col" style={{ gap: 10 }}>
-      <div style={{ marginBottom: 6 }}><div style={{ fontSize: 22, fontWeight: 600, color: 'var(--display)' }}>Shift handover</div><div className="muted">Which asset was verified, which part went in, and what is still due, with the reason and the next step.</div></div>
+    <div className="col" style={{ gap: 14 }}>
+      <header className="col" style={{ gap: 4 }}><h1 style={{ fontSize: 28, letterSpacing: '-0.03em' }}>Shift handover</h1><div className="muted">Which asset was verified, which part went in, and what is still due, with the reason and the next step.</div></header>
       <GeminiNote />
       {orders.map(o => {
         const verified = o.confirmations.field === o.revision && o.confirmations.checker === o.revision;
         const changed = o.audit.filter(e => e.ok && e.revisionAfter !== e.revisionBefore).map(describe);
         return (
-          <div key={o.id} className="panel scan">
-            <div className="panel-h" style={{ paddingBottom: 12, borderBottom: '1px solid var(--line)' }}><span style={{ color: 'var(--display)' }}>{o.id}</span><span style={{ textTransform: 'none', letterSpacing: 0, fontFamily: 'var(--sans)', fontSize: 13.5, color: 'var(--muted)' }}>{o.title}</span><div className="grow" /><StatusPill status={statusOf(o)} /></div>
+          <section key={o.id} className="panel">
+            <div className="panel-h" style={{ paddingBottom: 12, borderBottom: '1px solid var(--line)' }}><span className="mono">{o.id}</span><span className="sub">{o.title}</span><div className="grow" /><StatusPill status={statusOf(o)} /></div>
             <div className="panel-b" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 16 }}>
-              <div className="col" style={{ gap: 7 }}><span className="label">Verified asset</span>{verified || o.closure ? <span><Plate id={o.expectedAsset} size="md" state="good" /></span> : <span className="muted">Not yet verified{o.observations.field || o.observations.checker ? ` (field ${o.observations.field?.asset ?? '-'}, checker ${o.observations.checker?.asset ?? '-'})` : ''}</span>}</div>
-              <div className="col" style={{ gap: 7 }}><span className="label">Part installed</span>{o.reservation?.state === 'consumed' ? <span className="row"><Plate id={o.reservation.sku} size="sm" /> <span className="muted">{inv[o.reservation.sku]?.name}</span></span> : o.reservation ? <span className="muted">{o.reservation.sku} {o.reservation.state.replaceAll('_', ' ')}</span> : <span className="muted">None yet</span>}</div>
-              <div className="col" style={{ gap: 7 }}><span className="label">Still due</span>{o.closure ? <span className="row" style={{ color: 'var(--ok)' }}><Led kind="ok" />Nothing. Receipt <span className="mono">{o.closure.receiptId}</span></span> : o.holds.length ? o.holds.map((h, i) => <span key={i}><b style={{ color: 'var(--hold)', fontWeight: 600 }}>{h.message}</b> <span className="muted">Next: {h.nextStep}</span></span>) : <span className="muted">Continue: {statusOf(o).replaceAll('_', ' ')}</span>}</div>
+              <Cell k="Verified asset">{verified || o.closure ? <span><Plate id={o.expectedAsset} size="md" state="good" /></span> : <span className="muted">Not yet verified{o.observations.field || o.observations.checker ? ` (field ${o.observations.field?.asset ?? '–'}, checker ${o.observations.checker?.asset ?? '–'})` : ''}</span>}</Cell>
+              <Cell k="Part installed">{o.reservation?.state === 'consumed' ? <span className="row"><Plate id={o.reservation.sku} size="sm" /> <span className="muted">{inv[o.reservation.sku]?.name}</span></span> : o.reservation ? <span className="muted">{o.reservation.sku} {o.reservation.state.replaceAll('_', ' ')}</span> : <span className="muted">None yet</span>}</Cell>
+              <Cell k="Still due">{o.closure ? <span className="row" style={{ color: 'var(--ok-ink)' }}><Led kind="ok" />Nothing · <span className="mono">{o.closure.receiptId}</span></span> : o.holds.length ? o.holds.map((h, i) => <span key={i}><b style={{ color: 'var(--hold-ink)', fontWeight: 600 }}>{h.message}</b> <span className="muted">Next: {h.nextStep}</span></span>) : <span className="muted">{NEXT[statusOf(o)] ?? 'In progress'}</span>}</Cell>
             </div>
-            {changed.length ? <div className="panel-b faint" style={{ paddingTop: 0, fontSize: 12 }}>This shift: {changed.join(' · ')}</div> : null}
-          </div>
+            {changed.length ? <div className="panel-b faint" style={{ paddingTop: 0, fontSize: 12.5 }}>This shift: {changed.join(' · ')}</div> : null}
+          </section>
         );
       })}
     </div>
   );
 }
+function Cell({ k, children }: { k: string; children: ReactNode }) { return <div className="col" style={{ gap: 7 }}><span className="label">{k}</span>{children}</div>; }

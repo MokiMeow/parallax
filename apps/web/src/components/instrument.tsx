@@ -27,7 +27,7 @@ export function useCountUp(target: number, ms = 800): number {
 /** Dot-matrix numeral with optional unit. `value` undefined renders a dim placeholder. */
 export function DotNum({ value, digits = 0, unit, tone, size = 52 }: { value?: number; digits?: number; unit?: string; tone?: 'hold' | 'ok'; size?: number }) {
   const v = useCountUp(value ?? 0);
-  if (value === undefined) return <span className="dotnum dim" style={{ fontSize: size }}>--</span>;
+  if (value === undefined) return <span className="dotnum dim" style={{ fontSize: Math.min(size, 28), color: "var(--line3)" }}>Not yet</span>;
   return <span className={`dotnum ${tone ?? ''}`} style={{ fontSize: size }}>{v.toFixed(digits)}{unit ? <span className="u">{unit}</span> : null}</span>;
 }
 
