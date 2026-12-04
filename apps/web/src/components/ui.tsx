@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import {
-  Broadcast, CheckCircle, ClipboardText, Eye, HandPalm, Package, Prohibit, Scan, SealCheck, ShieldCheck, User, Warning, Waveform,
+  Broadcast, CheckCircle, ClipboardText, Ear, Eye, HandPalm, Package, Prohibit, Scan, SealCheck, ShieldCheck, User, Warning, Waveform,
 } from '@phosphor-icons/react';
 import type { AuditEvent, Hold, WorkOrder } from '../lib/api';
 import { Led } from './instrument';
@@ -123,7 +123,7 @@ const CMD_ICON: Record<string, ReactNode> = {
   observe: <Eye size={14} />, confirm: <CheckCircle size={14} />, hold: <HandPalm size={14} />, resume: <Waveform size={14} />,
   propose_spare: <Package size={14} />, stores_readback: <Broadcast size={14} />, stores_confirm: <Package size={14} weight="fill" />,
   record_progress: <ClipboardText size={14} />, attach_evidence: <Scan size={14} />, submit_for_review: <ClipboardText size={14} weight="fill" />,
-  return_job: <Prohibit size={14} />, approve_closure: <ShieldCheck size={14} weight="fill" />, change_expected_asset: <Warning size={14} />,
+  return_job: <Prohibit size={14} />, approve_closure: <ShieldCheck size={14} weight="fill" />, change_expected_asset: <Warning size={14} />, voice_check: <Ear size={14} />,
 };
 const VIA_LABEL: Record<string, string> = { live: 'Gemini Live', web: 'Web', enterprise: 'Gemini Enterprise', system: 'System' };
 const ROLE_LABEL: Record<string, string> = { field: 'Field tech', checker: 'Checker', stores: 'Stores', supervisor: 'Supervisor' };
@@ -142,6 +142,7 @@ export function describe(e: AuditEvent): string {
     case 'return_job': return `Returned: ${a.reason}`;
     case 'approve_closure': return 'Approved closure';
     case 'change_expected_asset': return `Changed order asset to ${a.asset}`;
+    case 'voice_check': { const v = e.args as { proposed?: string; heard?: string[] }; return `Second ear: heard ${(v.heard ?? []).join(' > ') || 'nothing'}, Gemini proposed ${v.proposed}`; }
     default: return e.command.replaceAll('_', ' ');
   }
 }
@@ -164,7 +165,7 @@ export function AuditFeed({ events, limit = 40 }: { events: AuditEvent[]; limit?
               {e.timing?.latencyMs !== undefined ? <span className="chip accent">{(e.timing.latencyMs / 1000).toFixed(2)} s</span> : null}
             </div>
           </div>
-          <div className="faint mono" style={{ fontSize: 11 }}>{new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+          <div className="faint mono" style={{ fontSize: 11 }}>{new Date(e.at).toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' })}</div>
         </div>
       ))}
     </div>

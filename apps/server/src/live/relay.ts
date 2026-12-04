@@ -140,7 +140,10 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       void runCommand(s, 'scan', { command: 'observe', args: { asset: msg.asset.toUpperCase().slice(0, 12), source: 'scan' } }, `scan:${randomUUID()}`, undefined)
         .then(r => { s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: `[Order update] The worker scanned label ${msg.asset}. Backend result: ${r.message}` }] }], turnComplete: true }); });
     } else if (msg.t === 'text' && typeof msg.text === 'string') {
-      s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: msg.text.slice(0, 500) }] }], turnComplete: true });
+      // Typed words are the worker's own words: they count for the second-ear check like a transcript.
+      const typed = msg.text.slice(0, 500);
+      s.turnTranscript += ` ${typed}`;
+      s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: typed }] }], turnComplete: true });
     }
   }
 
@@ -184,6 +187,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       if (v.status === 'disagrees') {
         deps.log({ severity: 'WARNING', event: 'heard_mismatch', role: s.role, orderId: s.orderId, tool: name, arg: mapped.check.value, heard: v.heard.join(',') });
         const say = `I heard ${v.heard.at(-1)} but the request said ${mapped.check.value}. Please say the ID once more, clearly.`;
+        await runCommand(s, name, { command: 'voice_check', args: { tool: name, proposed: mapped.check.value, heard: v.heard } }, `${s.id}:heard:${callId}`);
         send(s, { t: 'tool', name, args, result: { ok: false, code: 'HEARD_MISMATCH', message: `Spoken ${v.heard.join(', ')} differs from proposed ${mapped.check.value}. Nothing written.`, say }, latencyMs });
         return { ok: false, code: 'HEARD_MISMATCH', say };
       }

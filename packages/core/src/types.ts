@@ -45,5 +45,7 @@ export type Command =
   | { command: 'release_reservation' | 'return_job'; args: { reason: string } }
   | { command: 'record_progress'; args: { text: string; kind: 'progress' | 'exception' } }
   | { command: 'attach_evidence'; args: { kind: 'completion_photo' | 'part_tag'; uri: string; read?: string } }
-  | { command: 'change_expected_asset'; args: { asset: string; reason: string } };
+  | { command: 'change_expected_asset'; args: { asset: string; reason: string } }
+  /** Recorded by the voice relay when the spoken ID and Gemini's proposed ID disagree. Never changes the order. */
+  | { command: 'voice_check'; args: { tool: string; proposed: string; heard: string[] } };
 export type CommandName = Command['command'];

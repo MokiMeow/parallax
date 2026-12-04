@@ -66,6 +66,8 @@ export async function createApp(options: AppOptions) {
   const summaries = async () => (await repo.listOrders()).map(order => ({ ...order, status: statusOf(order) }));
   const commandHandler = async (req: FastifyRequest, actor: Actor) => {
     const body = envelopeSchema.parse(req.body);
+    // voice_check entries come only from the voice relay's second-ear check, never from HTTP clients.
+    if (body.command === 'voice_check') throw Object.assign(new Error('Unknown command.'), { statusCode: 400 });
     const response = await execute(idOf(req), body.command as CommandName, body.args, { actor, now: new Date(now()).toISOString(), idempotencyKey: body.idempotencyKey, expectedRevision: body.expectedRevision });
     return { result: response.result, order: response.order };
   };

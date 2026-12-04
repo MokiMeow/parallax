@@ -29,6 +29,7 @@ export function Board() {
   const ov = m?.overall;
   const ttc = secs(ov?.timeToConfirmMs);
   const holdsOpen = list.reduce((n, x) => n + x.holds.length, 0);
+  const heardBlocks = all.filter(e => e.code === 'HEARD_MISMATCH').length;
 
   const tickerItems = all.slice(-12).reverse().map(e => (
     <><b>{e.orderId}</b> <span className={e.ok ? '' : 'bad'}>{e.ok ? '' : 'Blocked: '}{describe(e)}</span> · {e.actor.displayName} via {VIA[e.actor.via] ?? e.actor.via}</>
@@ -72,7 +73,7 @@ export function Board() {
               <Kpi k="Wrong spares stopped" corner="SAFETY"><DotNum value={ov?.wrongSpareBlocks ?? 0} size={44} /><Seg n={8} filled={ov?.wrongSpareBlocks ?? 0} /></Kpi>
               <Kpi k="Readback mismatches caught" corner="STORES"><DotNum value={ov?.readbackMismatches ?? 0} size={44} /><Seg n={8} filled={ov?.readbackMismatches ?? 0} /></Kpi>
               <Kpi k="Jobs returned for evidence" corner="REVIEW"><DotNum value={ov?.returnedJobs ?? 0} size={44} /><Seg n={8} filled={ov?.returnedJobs ?? 0} /></Kpi>
-              <Kpi k="False holds" corner="NOISE"><DotNum value={ov?.falseHolds ?? 0} size={44} tone={ov?.falseHolds ? 'hold' : undefined} /><Seg n={8} filled={ov?.falseHolds ?? 0} tone="hold" /></Kpi>
+              <Kpi k={`Second-ear blocks · false holds ${ov?.falseHolds ?? 0}`} corner="VOICE"><DotNum value={heardBlocks} size={44} /><Seg n={8} filled={heardBlocks} /></Kpi>
             </div>
 
             {o ? (<>

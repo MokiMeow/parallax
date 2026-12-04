@@ -14,6 +14,7 @@ const schemas = {
   attach_evidence: z.strictObject({ kind: z.enum(['completion_photo', 'part_tag']), uri: z.string().min(1).max(2048).refine(s => /^(gs:\/\/|https:\/\/|\/api\/evidence\/)/.test(s)), read: tag.optional() }).refine(v => v.kind !== 'part_tag' || Boolean(v.read)),
   submit_for_review: empty, return_job: z.strictObject({ reason: text }), approve_closure: empty,
   change_expected_asset: z.strictObject({ asset: tag, reason: text }),
+  voice_check: z.strictObject({ tool: tag, proposed: tag, heard: z.array(tag).max(10) }),
 } satisfies Record<CommandName, z.ZodType>;
 export const envelopeSchema = z.strictObject({ command: z.string().min(1).max(100), args: z.record(z.string(), z.unknown()), expectedRevision: z.number().int().positive(), idempotencyKey: z.string().min(1).max(200) });
 export const orderIdSchema = z.string().regex(/^WO-\d{1,12}$/);

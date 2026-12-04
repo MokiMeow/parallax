@@ -95,3 +95,15 @@ it('W3: agent Cloud evidence viewing renews a 15 minute URL without signing arbi
   getSignedUrl.mockClear(); expect((await app.inject({ url, headers: { authorization: 'Bearer synthetic' } })).statusCode).toBe(404);
   expect(getSignedUrl).not.toHaveBeenCalled();
 });
+
+it('second ear: voice_check is audited as HEARD_MISMATCH, never changes the order, and HTTP clients cannot send it', async () => {
+  const { app, repo, headers } = await fixture();
+  const before = structuredClone(await repo.getOrder('WO-1042'));
+  const ex = await executeCommand('WO-1042', 'voice_check', { tool: 'read_back_sku', proposed: 'SK-12', heard: ['SK-21'] }, { ...ctx, actor: { ...ctx.actor, role: 'stores' }, idempotencyKey: 'heard-1', expectedRevision: 99 });
+  expect(ex.result).toMatchObject({ ok: false, code: 'HEARD_MISMATCH' });
+  expect(ex.order.revision).toBe(before!.revision);
+  expect(ex.order.reservation).toEqual(before!.reservation);
+  expect(ex.order.audit.at(-1)).toMatchObject({ command: 'voice_check', ok: false, code: 'HEARD_MISMATCH' });
+  const http = await app.inject({ method: 'POST', url: '/api/orders/WO-1042/commands', headers, payload: { command: 'voice_check', args: { tool: 'x', proposed: 'B-12', heard: [] }, expectedRevision: 1, idempotencyKey: 'h' } });
+  expect(http.statusCode).toBe(400);
+});

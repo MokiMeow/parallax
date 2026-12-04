@@ -60,7 +60,7 @@ a { color: inherit; }
 .brand svg { display: block; }
 .crumb { color: var(--muted); font-size: 13px; font-weight: 400; }
 .crumb b { color: var(--text); font-weight: 500; }
-.clock { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: 0.06em; display: inline-flex; align-items: center; gap: 8px; }
+.clock { white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: 0.06em; display: inline-flex; align-items: center; gap: 8px; }
 
 /* Buttons */
 .btn { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s2); cursor: pointer; font-weight: 500; transition: background 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.1s; white-space: nowrap; }
@@ -239,6 +239,7 @@ a { color: inherit; }
   .bento > .kpis { grid-column: span 12; grid-row: auto; grid-template-columns: repeat(6, 1fr); }
   .kpi { min-height: 128px; }
 }
+@media (max-width: 600px) { .clock { display: none; } }
 @media (max-width: 900px) { .grid-role { grid-template-columns: 1fr; } .page { padding: 12px; } .bento > * { grid-column: span 12 !important; } .step .s { font-size: 11px; } }
 
 /* Parallax convergence diagram */
