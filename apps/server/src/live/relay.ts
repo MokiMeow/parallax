@@ -79,7 +79,7 @@ function systemInstruction(role: Role, actor: Actor, o: WorkOrder): string {
 
 interface LiveSession {
   id: string; role: Role; actor: Actor; orderId: string; ws: WebSocket; gemini?: Session; seenRevision: number;
-  lastVoiceAt: number; turnTranscript: string; lastFrame?: Buffer; modelTurnStarted: boolean; closed: boolean;
+  lastVoiceAt: number; turnTranscript: string; lastUserTurn: string; lastFrame?: Buffer; modelTurnStarted: boolean; closed: boolean;
   pending: Promise<void>; visionCalls: number; userBuf: string; modelBuf: string;
   resumeHandle?: string; reconnectAttempts: number; reconnecting: boolean; upstreamGen: number;
   stopFired: boolean; lastStopAt: number; totalReconnects: number; upSince: number; closeDuringReconnect?: { code?: number; reason?: string }; inflight: number; drainWaiters: (() => void)[]; goAwayPending: boolean;
@@ -119,7 +119,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     if (!order) { ws.send(JSON.stringify({ t: 'error', message: 'Order not found.' })); ws.close(); return; }
     const id = randomUUID();
     const actor: Actor = { ...actorIn, sessionId: id, via: 'live' };
-    const s: LiveSession = { id, role: actor.role, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', modelTurnStarted: false, closed: false, pending: Promise.resolve(), visionCalls: 0, userBuf: '', modelBuf: '', reconnectAttempts: 0, reconnecting: false, upstreamGen: 0, stopFired: false, lastStopAt: 0, totalReconnects: 0, upSince: 0, inflight: 0, drainWaiters: [], goAwayPending: false };
+    const s: LiveSession = { id, role: actor.role, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', lastUserTurn: '', modelTurnStarted: false, closed: false, pending: Promise.resolve(), visionCalls: 0, userBuf: '', modelBuf: '', reconnectAttempts: 0, reconnecting: false, upstreamGen: 0, stopFired: false, lastStopAt: 0, totalReconnects: 0, upSince: 0, inflight: 0, drainWaiters: [], goAwayPending: false };
     sessions.add(s);
     stats.session();
     ws.on('close', () => { void flushUser(s).then(() => flushModel(s)); s.closed = true; sessions.delete(s); try { s.gemini?.close(); } catch { /* already closed */ } });
@@ -272,7 +272,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       }
       if (s.ws.readyState === s.ws.OPEN) s.ws.send(Buffer.from(b64, 'base64'), { binary: true });
     }
-    if (sc?.turnComplete) { await flushUser(s); await flushModel(s); s.modelTurnStarted = false; s.turnTranscript = ''; send(s, { t: 'turn_complete' }); }
+    if (sc?.turnComplete) { await flushUser(s); await flushModel(s); s.modelTurnStarted = false; if (s.turnTranscript.trim()) s.lastUserTurn = s.turnTranscript; s.turnTranscript = ''; send(s, { t: 'turn_complete' }); }
     if (m.toolCall?.functionCalls?.length) {
       const responses = [];
       const gen = s.upstreamGen; s.inflight++;
@@ -317,9 +317,11 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     // Second ear: give the transcript a moment to catch up, then compare the model's ID with what was said.
     if (mapped.check) {
       if (!s.turnTranscript.trim()) await new Promise(r => setTimeout(r, 350));
-      const v = checkHeard(mapped.check.value, s.turnTranscript, mapped.check.kind);
+      // A call made after the turn closed (Gemini retrying on its own) is checked against the last thing the person said.
+      const said = s.turnTranscript.trim() ? s.turnTranscript : s.lastUserTurn;
+      const v = checkHeard(mapped.check.value, said, mapped.check.kind);
       stats.hear(v.status);
-      send(s, { t: 'heard', tool: name, arg: mapped.check.value, heard: v.heard, status: v.status, transcript: s.turnTranscript.slice(-200) });
+      send(s, { t: 'heard', tool: name, arg: mapped.check.value, heard: v.heard, status: v.status, transcript: said.slice(-200) });
       if (v.status === 'disagrees') {
         deps.log({ severity: 'WARNING', event: 'heard_mismatch', role: s.role, orderId: s.orderId, tool: name, arg: mapped.check.value, heard: v.heard.join(',') });
         const say = `I heard ${v.heard.at(-1)} but the request said ${mapped.check.value}. Please say the ID once more, clearly.`;

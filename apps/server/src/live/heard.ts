@@ -45,8 +45,16 @@ export function normaliseSpeech(text: string): string[] {
 
 /** IDs of the given kind heard in the transcript, e.g. kind 'SK' -> ['SK-21'], kind 'asset' -> ['B-12']. */
 export function heardIds(text: string, kind: 'SK' | 'asset'): string[] {
+  return [...new Set(heardDetail(text, kind).map(h => h.id))];
+}
+
+/** Words that, right after an ID, take it back: "B-21 nahi", "not SK-21" is handled by the last-ID rule. */
+const NEGATION = new Set(['nahi', 'nahin', 'nai', 'na', 'not', 'illa', 'alla', 'illai', 'alla', 'galat', 'wrong']);
+
+/** Every ID heard, in order, with whether the speaker took it back straight after saying it. */
+export function heardDetail(text: string, kind: 'SK' | 'asset'): { id: string; negated: boolean }[] {
   const toks = normaliseSpeech(text);
-  const found: string[] = [];
+  const found: { id: string; negated: boolean }[] = [];
   for (let i = 0; i < toks.length; i++) {
     let prefix: string | undefined; let j = i;
     if (kind === 'SK') {
@@ -56,18 +64,20 @@ export function heardIds(text: string, kind: 'SK' | 'asset'): string[] {
     if (!prefix) continue;
     let digits = '';
     while (j < toks.length && /^\d+$/.test(toks[j]!) && digits.length < 2) { digits += toks[j]; j++; }
-    if (digits.length >= 2) found.push(`${prefix}-${digits.slice(0, 2)}`);
+    if (digits.length >= 2) found.push({ id: `${prefix}-${digits.slice(0, 2)}`, negated: NEGATION.has(toks[j] ?? '') });
   }
-  return [...new Set(found)];
+  return found;
 }
 
 export type HeardVerdict = { status: 'agrees' | 'no_id_heard' | 'disagrees'; heard: string[] };
 
 /** Compare a tool argument with what was heard. Only an explicit, different ID counts as disagreement. */
 export function checkHeard(arg: string, transcript: string, kind: 'SK' | 'asset'): HeardVerdict {
-  const heard = heardIds(transcript, kind);
+  const detail = heardDetail(transcript, kind);
+  const heard = [...new Set(detail.map(h => h.id))];
   if (heard.length === 0) return { status: 'no_id_heard', heard };
-  // With a correction ("B-21 nahi, B-12") the last ID heard is the one meant; accept any heard ID as long as
-  // the argument is the last one, otherwise the model chose an ID the person did not settle on.
-  return { status: heard.at(-1) === arg.toUpperCase() ? 'agrees' : 'disagrees', heard };
+  // With a correction the meant ID is the last one the speaker did not take back:
+  // "B-21 nahi, B-12" and "B-12 hai, B-21 nahi" both mean B-12. If every ID was taken back, the last one is compared.
+  const meant = [...detail].reverse().find(h => !h.negated) ?? detail.at(-1)!;
+  return { status: meant.id === arg.toUpperCase() ? 'agrees' : 'disagrees', heard };
 }

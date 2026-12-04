@@ -7,7 +7,7 @@ Reset before each take: `node scripts/simulate.mjs http://127.0.0.1:8080 paralla
 | Time | Screen | You say (voice-over or live) | What must be visible |
 |---|---|---|---|
 | 0:00 to 0:10 | Join page, readout looping | VO: "In a plant, the wrong pump gets fixed because two people heard two different tags. Parallax stops that, by voice." | Headline, the WO-1042 readout |
-| 0:10 to 0:30 | /field on the phone, tap the orb | Live: "Main B-21 pe hoon." Then: "Ruko, B-12 hai, B-21 nahi." | Transcript in Hindi-English, Gemini proposal card, Heard B-21 > B-12, green LED |
+| 0:10 to 0:30 | /field on the phone, tap the orb | Live: "Main B-21 pe hoon." Then: "Ruko, B-12 hai, B-21 nahi." | Transcript in Hindi-English, Gemini proposal card, Heard B-12, B-21 taken back, green LED |
 | 0:30 to 0:45 | /board split: field B-12, checker B-21 | VO: "The checker sees B-21. Parallax holds the order: no spare, no work, until both agree." | Red ASSET MISMATCH hold, convergence lines diverging |
 | 0:45 to 0:58 | /checker | Live: "Haan, B-12 confirm." | Lines converge, step 01 complete, hold clears |
 | 0:58 to 1:15 | /stores | Live: "S K one two, reserve karo." Then interrupt Gemini mid-reply: "Ek minute, pehle stock batao." | Readback, reservation, barge-in counter goes to 1, latency numbers |

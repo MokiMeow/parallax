@@ -152,7 +152,7 @@ function Pipeline({ live }: { live?: Proof['live'] }) {
   const nodes = [
     { k: '01', t: 'Speech', d: '"Ruko, B-12 hai, B-21 nahi."', m: 'Hindi + English' },
     { k: '02', t: 'Gemini Live', d: 'Proposes report_observation(B-12)', m: 'tool call, not a write' },
-    { k: '03', t: 'Second ear', d: 'Heard B-21 > B-12. Last ID wins. Agrees.', m: 'transcript vs argument' },
+    { k: '03', t: 'Second ear', d: 'Heard B-12, then "B-21 nahi". B-21 taken back, B-12 stands. Agrees.', m: 'transcript vs argument' },
     { k: '04', t: 'Rules', d: 'Revision, role, asset, stock, evidence', m: 'deterministic, tested' },
     { k: '05', t: 'Record', d: 'Audit entry, one idempotent write', m: 'replay-safe' },
   ];

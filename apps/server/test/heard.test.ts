@@ -26,6 +26,12 @@ describe('checkHeard', () => {
   it('agrees when the spoken and proposed IDs match', () => {
     expect(checkHeard('SK-12', 'SK one two dena', 'SK').status).toBe('agrees');
   });
+  it('skips an ID the speaker took back straight after saying it', () => {
+    expect(checkHeard('B-12', 'Ruko, B-12 hai, B-21 nahi', 'asset').status).toBe('agrees');
+    expect(checkHeard('B-21', 'Ruko, B-12 hai, B-21 nahi', 'asset').status).toBe('disagrees');
+    expect(checkHeard('B-12', 'Ruko, B-21 nahi, B-12 hai', 'asset').status).toBe('agrees');
+    expect(checkHeard('SK-12', 'SK-21 galat, SK-12 dena', 'SK').status).toBe('agrees');
+  });
   it('treats the last ID in a self-correction as the meant one', () => {
     expect(checkHeard('B-12', 'B-21... nahi nahi, B-12', 'asset').status).toBe('agrees');
     expect(checkHeard('B-21', 'B-21... nahi nahi, B-12', 'asset').status).toBe('disagrees');
