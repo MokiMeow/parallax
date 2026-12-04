@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { SidebarSimple, SpeakerHigh, Stop, X, ArrowCounterClockwise, ArrowSquareOut, CheckCircle, CircleDashed, ClockCounterClockwise, Gauge, Image as ImageIcon, Key, Package, ShieldCheck, Sparkle, SpinnerGap, Tag, WarningCircle } from '@phosphor-icons/react';
+import { SidebarSimple, SpeakerHigh, Stop, X, ArrowCounterClockwise, ArrowSquareOut, CheckCircle, CircleDashed, ClockCounterClockwise, FilmStrip, Gauge, Prohibit, Image as ImageIcon, Key, Package, ShieldCheck, Sparkle, SpinnerGap, Tag, WarningCircle } from '@phosphor-icons/react';
 import { AuditFeed, Brand, Convergence, Holds, Plate, StatusPill, Steps, describe, statusOf, who } from '../components/ui';
 import { Clock, Led, Seg, useCountUp } from '../components/instrument';
 import { Conversation } from '../components/Conversation';
+import { ReplayPanel } from '../components/Replay';
 import { DecisionInbox } from '../vendor/affectui/decision-inbox';
 import { evidenceUrl, getInventory, getMetrics, listOrders, resetDemo, sendCommand, subscribe, type Inventory, type WorkOrder } from '../lib/api';
 
@@ -17,6 +18,7 @@ export function Board() {
   const [m, setM] = useState<Metrics | undefined>();
   const [sel, setSel] = useState(new URLSearchParams(location.search).get('order') ?? 'WO-1042');
   const [tab, setTab] = useState<'order' | 'handover'>('order');
+  const [replayOf, setReplayOf] = useState<string | undefined>();
   const narrow = () => window.matchMedia('(max-width: 1100px)').matches;
   const [side, setSide] = useState(() => !narrow() && localStorage.getItem('parallax.side') !== 'closed');
   const toggleSide = (v: boolean) => { setSide(v); if (!narrow()) localStorage.setItem('parallax.side', v ? 'open' : 'closed'); };
@@ -47,6 +49,7 @@ export function Board() {
         <button className={`nav-i ${tab === 'order' ? 'on' : ''}`} onClick={() => { setTab('order'); if (narrow()) setSide(false); }}><Gauge size={16} />Control room</button>
         <button className={`nav-i ${tab === 'handover' ? 'on' : ''}`} onClick={() => { setTab('handover'); if (narrow()) setSide(false); }}><ClockCounterClockwise size={16} />Shift handover</button>
         <a className="nav-i" href="/proof"><ShieldCheck size={16} />How it decides<ArrowSquareOut size={12} className="n" /></a>
+        <a className="nav-i" href="/report"><Prohibit size={16} />Mistakes stopped<ArrowSquareOut size={12} className="n" /></a>
         <a className="nav-i" href="/labels"><Tag size={16} />Print tag labels<ArrowSquareOut size={12} className="n" /></a>
         <Group title="Needs attention" need orders={groups.need} sel={sel} onSel={pickOrder} />
         <Group title="In progress" orders={groups.open} sel={sel} onSel={pickOrder} />
@@ -71,10 +74,13 @@ export function Board() {
                 <div className="row eyebrow" style={{ gap: 8 }}><span>{o.id}</span><span>·</span><span>{o.site}</span><span>·</span><span>Rev {o.revision}</span></div>
                 <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
                   <h1 className="grow" style={{ fontSize: 28, lineHeight: 1.15, letterSpacing: '-0.03em' }}>{o.title}</h1>
+                  <button className="btn sm" aria-pressed={replayOf === o.id} onClick={() => setReplayOf(replayOf === o.id ? undefined : o.id)}><FilmStrip size={14} />Replay</button>
                   <StatusPill status={statusOf(o)} />
                 </div>
                 <div className="muted">Approved spare <span className="mono ink">{o.approvedSku}</span>{o.task !== o.title ? ` · ${o.task}` : ''}</div>
               </header>
+
+              {replayOf === o.id ? <ReplayPanel key={o.id + o.audit.length} orderId={o.id} onClose={() => setReplayOf(undefined)} /> : null}
 
               {o.holds.length ? <Holds holds={o.holds} /> : null}
 

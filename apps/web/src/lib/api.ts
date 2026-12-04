@@ -29,7 +29,19 @@ export async function startSession(role: Role, displayName: string, crewCode: st
 
 export const listOrders = async () => json<OrderWithStatus[]>(await fetch('/api/orders'));
 export const getOrder = async (id: string) => json<WorkOrder>(await fetch(`/api/orders/${encodeURIComponent(id)}`));
-export const getInventory = async () => json<Inventory>(await fetch('/api/inventory'));
+export type { MistakesReport, BlockedItem } from '@parallax/core';
+export interface ReplayState {
+  revision: number; status: string; expectedAsset: string; approvedSku: string; holds: WorkOrder['holds']; observations: WorkOrder['observations'];
+  confirmations: WorkOrder['confirmations']; reservation: WorkOrder['reservation'] | null; evidence: WorkOrder['evidence']; review: WorkOrder['review'] | null; closure: WorkOrder['closure'] | null;
+}
+export interface ReplayFrame {
+  seq: number; at: string; actor: WorkOrder['audit'][number]['actor']; command: string; args: Record<string, unknown>; ok: boolean; code: string; message: string;
+  revisionBefore: number; revisionAfter: number; holdChanges: WorkOrder['audit'][number]['holdChanges'] | null; consistent: boolean; state: ReplayState;
+}
+export interface Replay { orderId: string; title: string; matches: boolean; initial: ReplayState; frames: ReplayFrame[] }
+export const getReplay = async (id: string) => json<Replay>(await fetch(`/api/orders/${encodeURIComponent(id)}/replay`));
+export const getReport = async () => json<import('@parallax/core').MistakesReport>(await fetch('/api/report'));
+export const getInventory =async () => json<Inventory>(await fetch('/api/inventory'));
 export const getMetrics = async () => json<Record<string, unknown>>(await fetch('/api/metrics'));
 
 export async function sendCommand(orderId: string, command: string, args: Record<string, unknown>, expectedRevision: number, auth: { token?: string; adminKey?: string }): Promise<{ result: Result; order: WorkOrder }> {

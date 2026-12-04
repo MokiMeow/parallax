@@ -125,14 +125,14 @@ function Lens({ who, id, ok, conf }: { who: string; id?: string; ok: boolean; co
   );
 }
 
-const CMD_ICON: Record<string, ReactNode> = {
+export const CMD_ICON: Record<string, ReactNode> = {
   observe: <Eye size={11} weight="bold" />, confirm: <Check size={11} weight="bold" />, hold: <HandPalm size={11} weight="bold" />, resume: <Waveform size={11} weight="bold" />,
   propose_spare: <Package size={11} weight="bold" />, stores_readback: <Broadcast size={11} weight="bold" />, stores_confirm: <Check size={11} weight="bold" />,
   record_progress: <ClipboardText size={11} weight="bold" />, attach_evidence: <Scan size={11} weight="bold" />, submit_for_review: <PaperPlaneTilt size={11} weight="bold" />,
   return_job: <ArrowUUpLeft size={11} weight="bold" />, approve_closure: <ShieldCheck size={11} weight="bold" />, change_expected_asset: <Warning size={11} weight="bold" />, voice_check: <Ear size={11} weight="bold" />,
 };
-const VIA_LABEL: Record<string, string> = { live: 'Gemini Live', web: 'Web', enterprise: 'Gemini Enterprise', system: 'System' };
-const ROLE_LABEL: Record<string, string> = { field: 'Field tech', checker: 'Checker', stores: 'Stores', supervisor: 'Supervisor' };
+export const VIA_LABEL: Record<string, string> = { live: 'Gemini Live', web: 'Web', enterprise: 'Gemini Enterprise', system: 'System' };
+export const ROLE_LABEL: Record<string, string> = { field: 'Field tech', checker: 'Checker', stores: 'Stores', supervisor: 'Supervisor' };
 
 export function describe(e: AuditEvent): string {
   const a = e.args as Record<string, string | undefined>;
@@ -155,8 +155,8 @@ export function describe(e: AuditEvent): string {
   }
 }
 
-const GOOD = new Set(['confirm', 'stores_confirm', 'approve_closure']);
-const TOOL: Record<string, string> = {
+export const GOOD = new Set(['confirm', 'stores_confirm', 'approve_closure']);
+export const TOOL: Record<string, string> = {
   observe: 'report_observation', confirm: 'confirm_asset', propose_spare: 'request_spare', stores_readback: 'read_back_sku', stores_confirm: 'confirm_reservation',
   attach_evidence: 'capture_evidence', record_progress: 'record_progress', submit_for_review: 'submit_for_review', hold: 'hold_job', resume: 'resume_job',
   return_job: 'return_job', approve_closure: 'approve_closure', voice_check: 'second_ear', change_expected_asset: 'change_asset',
