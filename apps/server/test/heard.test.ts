@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { checkHeard, heardIds } from '../src/live/heard.js';
+import { mapTool } from '../src/live/tools.js';
+
+describe('second-ear ID extraction', () => {
+  it.each([
+    ['SK-21 chahiye', 'SK', ['SK-21']],
+    ['S K two one please', 'SK', ['SK-21']],
+    ['es kay twelve', 'SK', ['SK-12']],
+    ['SK ikkis', 'SK', ['SK-21']],
+    ['sk 12', 'SK', ['SK-12']],
+    ['SK१२ दे दो', 'SK', ['SK-12']],
+    ['Ruko, B-12 hai, B-21 nahi', 'asset', ['B-12', 'B-21']],
+    ['bee one two', 'asset', ['B-12']],
+    ['main B barah pe hoon', 'asset', ['B-12']],
+    ['nothing useful here', 'SK', []],
+  ])('%s -> %j', (text, kind, ids) => {
+    expect(heardIds(text, kind as 'SK' | 'asset')).toEqual(ids);
+  });
+});
+
+describe('checkHeard', () => {
+  it('blocks the benchmark failure: SK-21 spoken, model proposes SK-12', () => {
+    expect(checkHeard('SK-12', 'Mujhe SK-21 chahiye', 'SK').status).toBe('disagrees');
+  });
+  it('agrees when the spoken and proposed IDs match', () => {
+    expect(checkHeard('SK-12', 'SK one two dena', 'SK').status).toBe('agrees');
+  });
+  it('treats the last ID in a self-correction as the meant one', () => {
+    expect(checkHeard('B-12', 'B-21... nahi nahi, B-12', 'asset').status).toBe('agrees');
+    expect(checkHeard('B-21', 'B-21... nahi nahi, B-12', 'asset').status).toBe('disagrees');
+  });
+  it('does not block when no ID was heard (camera-only or unclear transcript)', () => {
+    expect(checkHeard('B-12', 'yeh wala', 'asset').status).toBe('no_id_heard');
+  });
+});
+
+describe('tool mapping', () => {
+  it('normalises IDs and never takes revision or role from the model', () => {
+    const m = mapTool('request_spare', { sku: 'sk 12', revision: 99, role: 'supervisor' });
+    expect(m).toEqual({ command: 'propose_spare', args: { sku: 'SK-12' }, check: { value: 'SK-12', kind: 'SK' } });
+  });
+  it('maps camera observations to speech+camera', () => {
+    expect(mapTool('report_observation', { asset_tag: 'b-21', seen_on_camera: true })?.args).toEqual({ asset: 'B-21', source: 'speech+camera' });
+  });
+  it('rejects unknown tools', () => { expect(mapTool('approve_closure', {})).toBeUndefined(); });
+});

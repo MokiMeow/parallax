@@ -1,0 +1,239 @@
+import type { IncomingMessage, Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import type { Duplex } from 'node:stream';
+import { WebSocketServer, type WebSocket, type RawData } from 'ws';
+import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from '@google/genai';
+import { statusOf, type Actor, type Role, type WorkOrder } from '@parallax/core';
+import type { OrderBus, OrderChange } from '../bus.js';
+import type { CommandExecutor } from '../commands.js';
+import type { EvidenceStore } from '../evidence.js';
+import type { Repo } from '../repo.js';
+import { checkHeard } from './heard.js';
+import { mapTool, toolsFor } from './tools.js';
+
+export interface LiveConfig {
+  backend: 'vertex' | 'apikey' | 'off';
+  apiKey?: string; project?: string; location: string; model: string; voice?: string;
+}
+
+export function readLiveConfig(env: NodeJS.ProcessEnv = process.env): LiveConfig {
+  const model = env.LIVE_MODEL ?? 'gemini-3.8-live';
+  const location = env.LIVE_LOCATION ?? 'us-central1';
+  const voice = env.LIVE_VOICE || undefined;
+  if (env.LIVE_BACKEND === 'vertex' || (!env.GEMINI_API_KEY && env.GOOGLE_CLOUD_PROJECT && env.LIVE_BACKEND !== 'apikey'))
+    return { backend: 'vertex', project: env.GOOGLE_CLOUD_PROJECT, location, model, voice };
+  if (env.GEMINI_API_KEY) return { backend: 'apikey', apiKey: env.GEMINI_API_KEY, location, model, voice };
+  return { backend: 'off', location, model };
+}
+
+type Log = (line: Record<string, string | number | boolean>) => void;
+interface Deps { repo: Repo; bus: OrderBus; execute: CommandExecutor; evidence: EvidenceStore; verify: (token: string) => Actor; config: LiveConfig; log: Log }
+
+const ROLE_LABEL: Record<Role, string> = { field: 'field technician', checker: 'checker', stores: 'stores clerk', supervisor: 'supervisor' };
+const VOICE_RMS = 700; // PCM16 RMS above this counts as speech (~ -33 dBFS)
+
+export function orderBrief(o: WorkOrder): string {
+  const obs = (r: 'field' | 'checker') => o.observations[r] ? `${o.observations[r]!.asset} (${o.observations[r]!.source})` : 'not reported';
+  const conf = (r: 'field' | 'checker') => (o.confirmations[r] === o.revision ? 'confirmed' : 'not confirmed');
+  const res = o.reservation ? `${o.reservation.sku} ${o.reservation.state}` : 'none';
+  const holds = o.holds.length ? o.holds.map(h => `${h.code}: ${h.message} Next: ${h.nextStep}`).join(' | ') : 'none';
+  return `Order ${o.id} "${o.title}", revision ${o.revision}, status ${statusOf(o)}. Expected asset ${o.expectedAsset}, approved spare ${o.approvedSku}. ` +
+    `Field technician sees ${obs('field')} (${conf('field')}); checker sees ${obs('checker')} (${conf('checker')}). Reservation: ${res}. ` +
+    `Evidence: photo ${o.evidence.completionPhoto ? 'attached' : 'missing'}, part tag ${o.evidence.partTag ? `${o.evidence.partTag.read}${o.evidence.partTag.matches ? '' : ' (MISMATCH)'}` : 'missing'}. ` +
+    `Review: ${o.review?.state ?? 'not submitted'}. Active holds: ${holds}.`;
+}
+
+function systemInstruction(role: Role, actor: Actor, o: WorkOrder): string {
+  const common = [
+    `You are Parallax, a voice assistant on a noisy maintenance floor at an Indian plant. You are talking to the ${ROLE_LABEL[role]}, ${actor.displayName}.`,
+    'Reply in the language mix the person uses: Hindi, English or Hinglish. Keep every reply to one or two short sentences. Speak IDs clearly, letter and digits separately ("B one two").',
+    'You only PROPOSE actions through tools. The Parallax backend checks every proposal against the work order and decides. Never say an action happened unless the tool result has ok true. After each tool result, say its "say" text naturally in the person\'s language.',
+    'Messages that start with [Order update] come from the system, not the person. If the update affects this person, tell them in one short sentence; otherwise stay quiet.',
+    'If the person corrects themselves ("nahi", "ruko", "sorry", "I mean", "galat"), use the corrected value.',
+    `Current state: ${orderBrief(o)}`,
+  ];
+  if (role === 'stores') return [...common,
+    'The stores clerk issues spare kits. When a spare request is pending, ask the clerk to read the exact SKU shown on their screen aloud.',
+    'Call read_back_sku with EXACTLY what the clerk said, even if it differs from the request. Never correct or complete it yourself; a mismatch must reach the backend.',
+    'Call confirm_reservation only after a matching readback and an explicit "reserve" / "issue karo" / "confirm" from the clerk.',
+  ].join('\n');
+  return [...common,
+    'You can see the worker\'s camera at about one frame per second. When they show a tag, ask them to hold it steady in view.',
+    'When the worker says or shows which asset they are at, call report_observation with that exact tag even if it differs from the work order. Never replace it with the expected asset. If you cannot tell the tag, ask them to hold it in view or use Scan.',
+    'Call confirm_asset only after the worker explicitly confirms. Call request_spare with the exact SKU spoken. For evidence, ask them to show the part tag or the finished work, then call capture_evidence.',
+  ].join('\n');
+}
+
+interface LiveSession {
+  id: string; role: Role; actor: Actor; orderId: string; ws: WebSocket; gemini?: Session; seenRevision: number;
+  lastVoiceAt: number; turnTranscript: string; lastFrame?: Buffer; modelTurnStarted: boolean; closed: boolean;
+  pending: Promise<void>;
+}
+
+export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => number } {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2_000_000 });
+  const sessions = new Set<LiveSession>();
+  const ai = deps.config.backend === 'vertex'
+    ? new GoogleGenAI({ vertexai: true, project: deps.config.project, location: deps.config.location })
+    : deps.config.backend === 'apikey' ? new GoogleGenAI({ apiKey: deps.config.apiKey, httpOptions: { apiVersion: 'v1beta' } }) : undefined;
+
+  server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const url = new URL(req.url ?? '/', 'http://local');
+    if (url.pathname !== '/live') return;
+    let actor: Actor;
+    try { actor = deps.verify(url.searchParams.get('token') ?? ''); } catch { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
+    const orderId = url.searchParams.get('order') ?? '';
+    wss.handleUpgrade(req, socket, head, ws => { void open(ws, actor, orderId); });
+  });
+
+  const send = (s: LiveSession, msg: Record<string, unknown>) => { if (s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify(msg)); };
+
+  async function open(ws: WebSocket, actorIn: Actor, orderId: string): Promise<void> {
+    const order = await deps.repo.getOrder(orderId).catch(() => undefined);
+    if (!order) { ws.send(JSON.stringify({ t: 'error', message: 'Order not found.' })); ws.close(); return; }
+    const id = randomUUID();
+    const actor: Actor = { ...actorIn, sessionId: id, via: 'live' };
+    const s: LiveSession = { id, role: actor.role, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', modelTurnStarted: false, closed: false, pending: Promise.resolve() };
+    sessions.add(s);
+    ws.on('close', () => { s.closed = true; sessions.delete(s); try { s.gemini?.close(); } catch { /* already closed */ } });
+    ws.on('message', (data: RawData, isBinary: boolean) => onClient(s, data, isBinary));
+    send(s, { t: 'order', order });
+    if (!ai) { send(s, { t: 'error', message: 'Gemini Live is not configured on this server (set GEMINI_API_KEY or Vertex AI).' }); return; }
+    try {
+      s.gemini = await ai.live.connect({
+        model: deps.config.model,
+        config: {
+          responseModalities: [Modality.AUDIO],
+          systemInstruction: systemInstruction(s.role, actor, order),
+          tools: [{ functionDeclarations: toolsFor(s.role) }],
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          ...(deps.config.voice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: deps.config.voice } } } } : {}),
+        },
+        callbacks: {
+          onmessage: (m: LiveServerMessage) => { s.pending = s.pending.then(() => onGemini(s, m)).catch(() => undefined); },
+          onerror: () => send(s, { t: 'error', message: 'Gemini Live connection error.' }),
+          onclose: (e: { code?: number; reason?: string }) => { send(s, { t: 'gemini_closed', code: e?.code ?? 0, reason: String(e?.reason ?? '').slice(0, 200) }); },
+        },
+      });
+      send(s, { t: 'ready', model: deps.config.model, backend: deps.config.backend });
+      deps.log({ severity: 'INFO', event: 'live_open', role: s.role, orderId, backend: deps.config.backend });
+    } catch (e) {
+      send(s, { t: 'error', message: `Could not start Gemini Live: ${String((e as Error).message ?? e).slice(0, 200)}` });
+    }
+  }
+
+  function onClient(s: LiveSession, data: RawData, isBinary: boolean): void {
+    if (isBinary) {
+      const buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+      if (rms(buf) > VOICE_RMS) s.lastVoiceAt = performance.now();
+      s.gemini?.sendRealtimeInput({ audio: { data: buf.toString('base64'), mimeType: 'audio/pcm;rate=16000' } });
+      return;
+    }
+    let msg: { t?: string; jpeg?: string; asset?: string; text?: string };
+    try { msg = JSON.parse(String(data)); } catch { return; }
+    if (msg.t === 'frame' && typeof msg.jpeg === 'string' && msg.jpeg.length < 1_400_000) {
+      s.lastFrame = Buffer.from(msg.jpeg, 'base64');
+      s.gemini?.sendRealtimeInput({ video: { data: msg.jpeg, mimeType: 'image/jpeg' } });
+    } else if (msg.t === 'scan' && typeof msg.asset === 'string') {
+      // Scan fallback: a deterministic read of the label, no model involved.
+      void runCommand(s, 'scan', { command: 'observe', args: { asset: msg.asset.toUpperCase().slice(0, 12), source: 'scan' } }, `scan:${randomUUID()}`, undefined)
+        .then(r => { s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: `[Order update] The worker scanned label ${msg.asset}. Backend result: ${r.message}` }] }], turnComplete: true }); });
+    } else if (msg.t === 'text' && typeof msg.text === 'string') {
+      s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: msg.text.slice(0, 500) }] }], turnComplete: true });
+    }
+  }
+
+  async function onGemini(s: LiveSession, m: LiveServerMessage): Promise<void> {
+    const sc = m.serverContent;
+    if (sc?.inputTranscription?.text) { s.turnTranscript += sc.inputTranscription.text; send(s, { t: 'transcript', who: 'user', text: sc.inputTranscription.text }); }
+    if (sc?.outputTranscription?.text) send(s, { t: 'transcript', who: 'model', text: sc.outputTranscription.text });
+    if (sc?.interrupted) { s.modelTurnStarted = false; send(s, { t: 'interrupted' }); }
+    for (const part of sc?.modelTurn?.parts ?? []) {
+      const b64 = part.inlineData?.data;
+      if (!b64) continue;
+      if (!s.modelTurnStarted) {
+        s.modelTurnStarted = true;
+        const latencyMs = s.lastVoiceAt ? Math.round(performance.now() - s.lastVoiceAt) : undefined;
+        if (latencyMs !== undefined && latencyMs < 15000) send(s, { t: 'latency', kind: 'reply', ms: latencyMs });
+      }
+      if (s.ws.readyState === s.ws.OPEN) s.ws.send(Buffer.from(b64, 'base64'), { binary: true });
+    }
+    if (sc?.turnComplete) { s.modelTurnStarted = false; s.turnTranscript = ''; send(s, { t: 'turn_complete' }); }
+    if (m.toolCall?.functionCalls?.length) {
+      const responses = [];
+      for (const call of m.toolCall.functionCalls) {
+        const response = await handleCall(s, call.name ?? '', (call.args ?? {}) as Record<string, unknown>, call.id ?? randomUUID());
+        responses.push({ id: call.id, name: call.name, response });
+      }
+      s.gemini?.sendToolResponse({ functionResponses: responses });
+    }
+    if (m.goAway) send(s, { t: 'go_away' });
+  }
+
+  async function handleCall(s: LiveSession, name: string, args: Record<string, unknown>, callId: string): Promise<Record<string, unknown>> {
+    const toolAt = performance.now();
+    const latencyMs = s.lastVoiceAt && toolAt - s.lastVoiceAt < 15000 ? Math.round(toolAt - s.lastVoiceAt) : undefined;
+    const mapped = mapTool(name, args);
+    if (!mapped || !toolsFor(s.role).some(t => t.name === name)) return { ok: false, code: 'UNKNOWN_TOOL', say: 'That action is not available here.' };
+    // Second ear: give the transcript a moment to catch up, then compare the model's ID with what was said.
+    if (mapped.check) {
+      if (!s.turnTranscript.trim()) await new Promise(r => setTimeout(r, 350));
+      const v = checkHeard(mapped.check.value, s.turnTranscript, mapped.check.kind);
+      send(s, { t: 'heard', tool: name, arg: mapped.check.value, heard: v.heard, status: v.status, transcript: s.turnTranscript.slice(-200) });
+      if (v.status === 'disagrees') {
+        deps.log({ severity: 'WARNING', event: 'heard_mismatch', role: s.role, orderId: s.orderId, tool: name, arg: mapped.check.value, heard: v.heard.join(',') });
+        const say = `I heard ${v.heard.at(-1)} but the request said ${mapped.check.value}. Please say the ID once more, clearly.`;
+        send(s, { t: 'tool', name, args, result: { ok: false, code: 'HEARD_MISMATCH', message: `Spoken ${v.heard.join(', ')} differs from proposed ${mapped.check.value}. Nothing written.`, say }, latencyMs });
+        return { ok: false, code: 'HEARD_MISMATCH', say };
+      }
+    }
+    if (mapped.needsFrame) {
+      if (!s.lastFrame) return { ok: false, code: 'NO_FRAME', say: 'I cannot see the camera. Please turn it on and show it again.' };
+      const loc = await deps.evidence.put(s.orderId, s.lastFrame, Date.now());
+      mapped.args.uri = loc.uri;
+    }
+    const r = await runCommand(s, name, { command: mapped.command, args: mapped.args }, `${s.id}:${callId}`, { toolCallMs: Math.round(toolAt), latencyMs });
+    send(s, { t: 'tool', name, args, result: r, latencyMs });
+    return r;
+  }
+
+  async function runCommand(s: LiveSession, name: string, cmd: { command: Parameters<CommandExecutor>[1]; args: Record<string, unknown> }, key: string, timing?: { toolCallMs?: number; latencyMs?: number }) {
+    try {
+      const ex = await deps.execute(s.orderId, cmd.command, cmd.args, { actor: s.actor, now: new Date().toISOString(), idempotencyKey: key, expectedRevision: s.seenRevision, ...(timing ? { timing } : {}) });
+      s.seenRevision = ex.order.revision;
+      send(s, { t: 'order', order: ex.order });
+      return { ...ex.result, revision: ex.order.revision, status: statusOf(ex.order) };
+    } catch (e) {
+      deps.log({ severity: 'ERROR', event: 'live_command_failed', role: s.role, tool: name });
+      return { ok: false, code: 'INVALID', message: 'The request could not be processed.', say: 'Sorry, that did not go through. Please say it again.' };
+    }
+  }
+
+  // Corrections propagate: when anyone else changes this order, tell every other open session.
+  deps.bus.onOrderChange((change: OrderChange) => {
+    const last = change.order.audit.at(-1);
+    for (const s of sessions) {
+      if (s.orderId !== change.order.id) continue;
+      send(s, { t: 'order', order: change.order });
+      if (last?.actor.sessionId === s.id) continue;
+      const revisionMoved = change.order.revision !== s.seenRevision;
+      s.seenRevision = change.order.revision;
+      if (!s.gemini || !last) continue;
+      const who = `${ROLE_LABEL[last.actor.role]} ${last.actor.displayName} via ${last.actor.via}`;
+      const relevant = revisionMoved || ['propose_spare', 'stores_confirm', 'stores_readback', 'return_job', 'approve_closure', 'hold', 'submit_for_review'].includes(last.command);
+      if (!relevant) continue;
+      s.gemini.sendClientContent({ turns: [{ role: 'user', parts: [{ text: `[Order update] ${who}: ${last.command} -> ${last.ok ? 'accepted' : 'rejected'} (${last.message}). Now: ${orderBrief(change.order)}` }] }], turnComplete: true });
+    }
+  });
+
+  return { sessions: () => sessions.size };
+}
+
+function rms(buf: Buffer): number {
+  const n = Math.floor(buf.length / 2);
+  if (!n) return 0;
+  let sum = 0;
+  for (let i = 0; i < n; i += 4) { const v = buf.readInt16LE(i * 2); sum += v * v; }
+  return Math.sqrt(sum / Math.ceil(n / 4));
+}
