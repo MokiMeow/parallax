@@ -1,0 +1,123 @@
+import Fastify, { type FastifyRequest } from 'fastify';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { ServerResponse } from 'node:http';
+import { z } from 'zod';
+import { metrics, statusOf, type Actor, type CommandName } from '@parallax/core';
+import { agentActor, issueSession, secretEqual, sessionSchema, Unauthorized, verifyGoogleIdToken, verifySession, type IdTokenVerifier } from './auth.js';
+import { OrderBus } from './bus.js';
+import { createCommandExecutor, type CommandExecutor, type CommandLog } from './commands.js';
+import type { Config } from './config.js';
+import { CloudEvidenceStore, MAX_EVIDENCE_BYTES, MemoryEvidenceStore, type EvidenceStore } from './evidence.js';
+import { OrderNotFound, type Repo } from './repo.js';
+import { envelopeSchema, orderIdSchema } from './validation.js';
+
+export interface AppOptions {
+  repo: Repo; config: Config; bus?: OrderBus; execute?: CommandExecutor; verifier?: IdTokenVerifier;
+  evidence?: EvidenceStore; now?: () => number; log?: CommandLog; staticRoot?: string;
+}
+export async function createApp(options: AppOptions) {
+  const { repo, config } = options;
+  const app = Fastify({ logger: false, bodyLimit: MAX_EVIDENCE_BYTES });
+  const now = options.now ?? Date.now;
+  const bus = options.bus ?? new OrderBus();
+  const execute = options.execute ?? createCommandExecutor(repo, bus, options.log ?? (line => { process.stdout.write(`${JSON.stringify(line)}\n`); }));
+  const evidence = options.evidence ?? (config.evidenceBucket ? new CloudEvidenceStore(config.evidenceBucket) : new MemoryEvidenceStore());
+  await app.register(helmet);
+  await app.register(rateLimit, { global: false });
+  app.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: MAX_EVIDENCE_BYTES }, (_request, body, done) => done(null, body));
+  app.setErrorHandler((error, _req, reply) => {
+    if (error instanceof Unauthorized) return reply.code(401).send({ error: 'Authentication required.' });
+    if (error instanceof OrderNotFound) return reply.code(404).send({ error: 'Order not found.' });
+    if (error instanceof z.ZodError) return reply.code(400).send({ error: 'Invalid request.' });
+    const status = (error as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) return reply.code(status).send({ error: status === 413 ? 'Evidence exceeds 1.5 MB.' : 'Invalid request.' });
+    return reply.code(500).send({ error: 'Request failed.' });
+  });
+  const bearer = (req: FastifyRequest) => {
+    const authorization = req.headers.authorization;
+    if (!authorization?.startsWith('Bearer ') || authorization.length > 8192) throw new Unauthorized();
+    return authorization.slice(7);
+  };
+  const admin = (req: FastifyRequest): boolean => {
+    const key = req.headers['admin_key'] ?? req.headers['admin-key'] ?? req.headers['x-admin-key'];
+    return Boolean(config.adminKey && typeof key === 'string' && secretEqual(key, config.adminKey));
+  };
+  const webActor = (req: FastifyRequest): Actor => admin(req)
+    ? { role: 'supervisor', userId: 'demo-admin', displayName: 'Supervisor', via: 'web' }
+    : verifySession(bearer(req), config, now());
+  const enterpriseActor = (req: FastifyRequest) => {
+    const user = req.headers['x-parallax-user'];
+    if (user !== undefined && typeof user !== 'string') throw new Unauthorized();
+    return agentActor(bearer(req), user, config, options.verifier ?? verifyGoogleIdToken);
+  };
+  const idOf = (req: FastifyRequest): string => orderIdSchema.parse((req.params as { id?: string }).id);
+  const getOrder = async (req: FastifyRequest) => {
+    const order = await repo.getOrder(idOf(req));
+    if (!order) throw new OrderNotFound();
+    return order;
+  };
+  const summaries = async () => (await repo.listOrders()).map(order => ({ ...order, status: statusOf(order) }));
+  const commandHandler = async (req: FastifyRequest, actor: Actor) => {
+    const body = envelopeSchema.parse(req.body);
+    const response = await execute(idOf(req), body.command as CommandName, body.args, { actor, now: new Date(now()).toISOString(), idempotencyKey: body.idempotencyKey, expectedRevision: body.expectedRevision });
+    return { result: response.result, order: response.order };
+  };
+  app.post('/api/session', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async req => ({ token: issueSession(sessionSchema.parse(req.body), config, now()) }));
+  app.get('/api/orders', summaries);
+  app.get('/api/orders/:id', getOrder);
+  app.get('/api/inventory', () => repo.getInventory());
+  app.get('/api/metrics', async () => metrics(await repo.listOrders()));
+  app.post('/api/orders/:id/commands', async req => commandHandler(req, webActor(req)));
+  app.get('/api/agent/orders', async req => { await enterpriseActor(req); return summaries(); });
+  app.get('/api/agent/orders/:id', async req => { await enterpriseActor(req); return getOrder(req); });
+  app.post('/api/agent/orders/:id/commands', async req => commandHandler(req, await enterpriseActor(req)));
+  app.post('/api/admin/reset', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async req => {
+    if (!admin(req)) throw new Unauthorized();
+    await repo.reset(new Date(now()).toISOString());
+    const inventory = await repo.getInventory();
+    for (const order of await repo.listOrders()) bus.emit({ order, inventory });
+    return { ok: true };
+  });
+  app.post('/api/orders/:id/evidence', async (req, reply) => {
+    const actor = webActor(req);
+    if (actor.role !== 'field' && actor.role !== 'checker') return reply.code(403).send({ error: 'Only workers can upload evidence.' });
+    const order = await getOrder(req);
+    if (order.closure) return reply.code(409).send({ error: 'Order is closed.' });
+    const body: unknown = req.body;
+    if (req.headers['content-type']?.split(';')[0]?.trim() !== 'image/jpeg' || !Buffer.isBuffer(body) || body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff || body[body.length-2] !== 0xff || body[body.length-1] !== 0xd9) return reply.code(415).send({ error: 'JPEG evidence is required.' });
+    return evidence.put(order.id, body, now());
+  });
+  app.get('/api/evidence/:id', async (req, reply) => {
+    const id = z.string().uuid().parse((req.params as { id: string }).id);
+    const bytes = await evidence.get(id);
+    if (!bytes) return reply.code(404).send({ error: 'Evidence not found.' });
+    return reply.header('Cache-Control', 'private, max-age=900').type('image/jpeg').send(bytes);
+  });
+  const streams = new Set<ServerResponse>();
+  app.get('/api/stream', async (req, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    streams.add(reply.raw);
+    reply.raw.write(': connected\n\n');
+    const unsubscribe = bus.onOrderChange(change => {
+      if (!reply.raw.write(`event: order\ndata: ${JSON.stringify(change.order)}\n\nevent: inventory\ndata: ${JSON.stringify(change.inventory)}\n\n`)) reply.raw.end();
+    });
+    const heartbeat = setInterval(() => { if (!reply.raw.write(': heartbeat\n\n')) reply.raw.end(); }, 25000);
+    heartbeat.unref();
+    reply.raw.on('close', () => { clearInterval(heartbeat); unsubscribe(); streams.delete(reply.raw); });
+  });
+  app.addHook('preClose', async () => { for (const stream of streams) stream.end(); });
+  const root = options.staticRoot ?? fileURLToPath(new URL('../../web/dist/', import.meta.url));
+  if (existsSync(root)) {
+    await app.register(fastifyStatic, { root });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === 'GET' && !req.url.startsWith('/api/') && req.url !== '/live' && (req.headers.accept ?? '').includes('text/html')) return reply.sendFile('index.html');
+      return reply.code(404).send({ error: 'Not found.' });
+    });
+  }
+  return app;
+}

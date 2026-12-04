@@ -4,3 +4,8 @@ dist/
 *.log
 .env*
 __pycache__/
+*.pem
+*.key
+.reanimate/
+coverage/
+.npm-cache/

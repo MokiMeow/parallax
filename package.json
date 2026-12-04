@@ -1,0 +1,7 @@
+{
+  "name": "parallax", "private": true, "version": "0.1.0", "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {"test": "npm run build -w packages/core && tsc -p apps/server/tsconfig.test.json && vitest run --maxWorkers=1", "build": "npm run build --workspaces --if-present"},
+  "devDependencies": {"@types/node": "^22.0.0", "typescript": "^5.9.0", "vitest": "^4.0.0"},
+  "engines": {"node": ">=22"}
+}
