@@ -138,7 +138,7 @@ describe('handover notes', () => {
     expect(await generator.generate(facts, 'hi')).toEqual({ text: 'WO-1042 needs verification.', model: 'fake-summary' });
     expect(generateContent).toHaveBeenCalledWith(expect.objectContaining({ model: 'fake-summary', contents: [{ role: 'user', parts: [{ text: JSON.stringify(facts) }] }], config: expect.objectContaining({ systemInstruction: expect.stringContaining('Hindi') }) }));
     vi.useFakeTimers(); generateContent.mockImplementation(() => new Promise(() => undefined));
-    const pending = generator.generate(facts, 'en'); await vi.advanceTimersByTimeAsync(10000);
+    const pending = generator.generate(facts, 'en'); await vi.advanceTimersByTimeAsync(15000);
     expect(await pending).toBeUndefined(); expect(vi.getTimerCount()).toBe(0);
   });
   it('falls back to the next model when the first is overloaded, and reports the one that answered', async () => {
@@ -148,6 +148,11 @@ describe('handover notes', () => {
     const r = await createSummaryGenerator(client, 'primary').generate(facts, 'en');
     expect(r).toEqual({ text: 'WO-1042 needs verification.', model: 'gemini-3.5-flash' });
     expect(vi.mocked(client.models.generateContent).mock.calls.map(c => c[0].model)).toEqual(['primary', 'gemini-3.5-flash']);
+  });
+  it('rejects a note cut off by the token limit', async () => {
+    const { client, generateContent } = fakeModel('WO-1042 needs');
+    generateContent.mockResolvedValueOnce({ text: 'WO-1042 needs', candidates: [{ finishReason: 'MAX_TOKENS' }] } as never);
+    expect(await createSummaryGenerator(client, 'primary').generate(handoverFacts(createSeed().orders), 'en')).toBeUndefined();
   });
   it('does not fall back on errors other than overload', async () => {
     const { client, generateContent } = fakeModel('x');
