@@ -57,7 +57,7 @@ afterEach(async () => { for (const a of apps.splice(0)) await a.close(); vi.rest
 describe('stop word matcher', () => {
   it.each([
     ['stop', 'stop'], ['Stop!', 'stop'], ['please STOP now', 'stop'], ['ruko', 'ruko'], ['sab ruko', 'ruko'], ['Roko!', 'roko'],
-    ['nillisi', 'nillisi'], ['niruthu', 'niruthu'], ['रुको', 'रुको'], ['ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲಿಸಿ'], ['நிறுத்து', 'நிறுத்து'], ['stop, stop', 'stop'],
+    ['nillisi', 'nillisi'], ['niruthu', 'niruthu'], ['रुको', 'रुको'], ['ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲಿಸಿ'], ['நிறுத்து', 'நிறுத்து'], ['stop, stop', 'stop'], ['nillu', 'nillu'], ['niruttu', 'niruttu'], ['ನಿಲ್ಲು', 'ನಿಲ್ಲು'], ['நில்லு', 'நில்லு'],
   ])('matches %s at the end of the utterance', (text, word) => { expect(findStopWord(text, true)).toBe(word); });
   it.each([
     "don't stop", 'do not stop', 'dont stop the pump', 'never stop', 'stopwatch', 'nonstop', 'stops', 'stopping', 'rukoo', '', 'tag is B-12',

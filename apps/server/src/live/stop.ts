@@ -3,13 +3,13 @@
  *
  * Rule (kept simple on purpose):
  * - Words are matched whole, case-insensitive, after splitting on anything that is not a letter, mark, digit or apostrophe.
- * - English: stop. Hindi: ruko, roko (Devanagari too). Kannada: nillisi. Tamil: niruthu (and native script).
+ * - English: stop. Hindi: ruko, roko (Devanagari too). Kannada: nillisi, nillu. Tamil: niruthu/niruttu, nillu (and native script).
  * - The utterance must be a bare stop: only stop words plus a few fillers ("please", "sab", "everyone", "now").
  *   "Ruko, B-12 hai, B-21 nahi" is a correction, not a stop, and "bus stop" or "don't stop" do nothing.
  * - While the worker is still talking (final = false) it fires only on a repeated stop word ("stop stop", "ruko ruko"),
  *   so the start of a longer sentence cannot trigger it. At the end of the utterance one bare stop word is enough.
  */
-const STOP_WORDS = new Set(['stop', 'ruko', 'roko', 'nillisi', 'niruthu', 'रुको', 'रोको', 'ನಿಲ್ಲಿಸಿ', 'நிறுத்து']);
+const STOP_WORDS = new Set(['stop', 'ruko', 'roko', 'nillisi', 'nillu', 'niruthu', 'niruttu', 'nirutthu', 'रुको', 'रोको', 'ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲು', 'நிறுத்து', 'நில்லு']);
 const FILLER = new Set(['please', 'now', 'everyone', 'everybody', 'all', 'sab', 'abhi', 'turant', 'jaldi', 'right', 'sabhi', 'सब', 'अभी']);
 
 export function findStopWord(text: string, final = true): string | undefined {
