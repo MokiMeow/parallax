@@ -61,12 +61,12 @@ describe('independent camera reader', () => {
     const { client, generateContent } = fakeModel(''); generateContent.mockRejectedValue(new Error('transport'));
     expect(await createTagReader(client).readTag(Buffer.alloc(0), 'SK')).toBeUndefined();
   });
-  it('times out at four seconds and aborts a stalled transport', async () => {
+  it('times out at six seconds (one fallback fits) and aborts a stalled transport', async () => {
     vi.useFakeTimers();
     const { client, generateContent } = fakeModel('');
     generateContent.mockImplementation(() => new Promise(() => undefined));
     const pending = createTagReader(client).readTag(Buffer.alloc(0), 'SK');
-    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(6000);
     expect(await pending).toBeUndefined();
     const call = vi.mocked(client.models.generateContent).mock.calls[0]![0];
     expect(call.model).toBe('gemini-3.8-flash');
@@ -135,11 +135,25 @@ describe('handover notes', () => {
   it('bounds summary generation and supplies only facts with the chosen model/language', async () => {
     const { client, generateContent } = fakeModel('WO-1042 needs verification.');
     const generator = createSummaryGenerator(client, 'fake-summary'); const facts = handoverFacts(createSeed().orders);
-    expect(await generator.generate(facts, 'hi')).toContain('WO-1042');
+    expect(await generator.generate(facts, 'hi')).toEqual({ text: 'WO-1042 needs verification.', model: 'fake-summary' });
     expect(generateContent).toHaveBeenCalledWith(expect.objectContaining({ model: 'fake-summary', contents: [{ role: 'user', parts: [{ text: JSON.stringify(facts) }] }], config: expect.objectContaining({ systemInstruction: expect.stringContaining('Hindi') }) }));
     vi.useFakeTimers(); generateContent.mockImplementation(() => new Promise(() => undefined));
     const pending = generator.generate(facts, 'en'); await vi.advanceTimersByTimeAsync(10000);
     expect(await pending).toBeUndefined(); expect(vi.getTimerCount()).toBe(0);
+  });
+  it('falls back to the next model when the first is overloaded, and reports the one that answered', async () => {
+    const { client, generateContent } = fakeModel('WO-1042 needs verification.');
+    generateContent.mockRejectedValueOnce(new Error('{"error":{"code":503,"status":"UNAVAILABLE"}}'));
+    const facts = handoverFacts(createSeed().orders);
+    const r = await createSummaryGenerator(client, 'primary').generate(facts, 'en');
+    expect(r).toEqual({ text: 'WO-1042 needs verification.', model: 'gemini-3.5-flash' });
+    expect(vi.mocked(client.models.generateContent).mock.calls.map(c => c[0].model)).toEqual(['primary', 'gemini-3.5-flash']);
+  });
+  it('does not fall back on errors other than overload', async () => {
+    const { client, generateContent } = fakeModel('x');
+    generateContent.mockRejectedValueOnce(new Error('400 INVALID_ARGUMENT'));
+    expect(await createSummaryGenerator(client, 'primary').generate(handoverFacts(createSeed().orders), 'en')).toBeUndefined();
+    expect(generateContent).toHaveBeenCalledOnce();
   });
 });
 
