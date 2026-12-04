@@ -1,0 +1,41 @@
+[project]
+name = "parallax-supervisor"
+version = "0.1.0"
+description = "Evidence-led maintenance supervisor tools for Gemini Enterprise"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "google-adk==2.16.0",
+  "google-cloud-aiplatform[adk,agent_engines]==2.11.0",
+  "google-auth[requests]>=2.40,<3",
+  "httpx>=0.28,<0.29",
+  "pydantic>=2.12,<3",
+  "cloudpickle>=3.1,<4",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.4,<10", "pytest-asyncio>=1,<2", "ruff>=0.14,<1", "bandit>=1.8,<2"]
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["parallax_supervisor"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/parallax_supervisor/*.py", "/tests/*.py", "/pyproject.toml", "/.python-version",
+  "/README.md", "/REPORT.md", "/deploy.py", "/register.py", "/uv.lock",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -9,3 +9,4 @@ __pycache__/
 .reanimate/
 coverage/
 .npm-cache/
+.uv-cache/
