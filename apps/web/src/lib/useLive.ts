@@ -3,7 +3,8 @@ import { LiveClient, type LiveEvent } from './live';
 import type { WorkOrder } from './api';
 
 export interface TxItem { id: number; kind: 'u' | 'g' | 'sys'; text: string; closed?: boolean }
-export interface ToolItem { id: number; name: string; ok: boolean; code: string; message: string; latencyMs?: number; heard?: { status: string; heard: string[]; arg: string } }
+export interface VisionRead { ids: string[]; status: 'agrees' | 'disagrees' | 'unreadable' | 'unavailable'; ms?: number; at: number }
+export interface ToolItem { id: number; name: string; ok: boolean; code: string; message: string; latencyMs?: number; heard?: { status: string; heard: string[]; arg: string }; camera?: VisionRead }
 
 /** Live session state shared by the worker and stores screens. */
 export function useLive(token: string | undefined, orderId: string) {
@@ -18,6 +19,8 @@ export function useLive(token: string | undefined, orderId: string) {
   const [interrupts, setInterrupts] = useState(0);
   const seq = useRef(0);
   const pendingHeard = useRef<ToolItem['heard']>(undefined);
+  const pendingVision = useRef<VisionRead | undefined>(undefined);
+  const [vision, setVision] = useState<VisionRead | undefined>();
 
   const push = (kind: TxItem['kind'], text: string) => setTx(prev => {
     const last = prev.at(-1);
@@ -34,10 +37,12 @@ export function useLive(token: string | undefined, orderId: string) {
       case 'turn_complete': closeBubble(); break;
       case 'interrupted': setInterrupts(n => n + 1); closeBubble(); push('sys', 'You interrupted. Gemini stopped and is listening.'); break;
       case 'latency': setReplyMs(prev => [...prev.slice(-49), e.ms]); break;
+      case 'vision': { const v = { ids: e.ids, status: e.status, ms: e.ms, at: Date.now() }; pendingVision.current = v; setVision(v); break; }
       case 'heard': pendingHeard.current = { status: e.status, heard: e.heard, arg: e.arg }; break;
       case 'tool': {
         const heard = pendingHeard.current; pendingHeard.current = undefined;
-        setTools(prev => [{ id: ++seq.current, name: e.name, ok: e.result.ok, code: e.result.code, message: e.result.message, latencyMs: e.latencyMs, heard }, ...prev].slice(0, 30));
+        const camera = pendingVision.current; pendingVision.current = undefined;
+        setTools(prev => [{ id: ++seq.current, name: e.name, ok: e.result.ok, code: e.result.code, message: e.result.message, latencyMs: e.latencyMs, heard, camera }, ...prev].slice(0, 30));
         break;
       }
       case 'error': push('sys', e.message); setDetail(e.message); break;
@@ -57,7 +62,7 @@ export function useLive(token: string | undefined, orderId: string) {
   const stop = useCallback(() => { client.current?.stop(); client.current = null; setState('idle'); }, []);
   useEffect(() => () => client.current?.stop(), []);
 
-  return { state, detail, order, setOrder, tx, tools, replyMs, levels, interrupts, start, stop, client };
+  return { vision, state, detail, order, setOrder, tx, tools, replyMs, levels, interrupts, start, stop, client };
 }
 
 export function pct(values: number[], p: number): number | undefined {

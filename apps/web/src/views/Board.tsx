@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowCounterClockwise, Image, Key, ShieldCheck } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Image, Key, ShieldCheck, Sparkle } from '@phosphor-icons/react';
 import { AuditFeed, Brand, Convergence, Holds, Plate, StatusPill, Steps, describe, statusOf, who } from '../components/ui';
 import { Clock, DotNum, Led, Seg, Ticker } from '../components/instrument';
 import { evidenceUrl, getInventory, getMetrics, listOrders, resetDemo, sendCommand, subscribe, type AuditEvent, type Inventory, type WorkOrder } from '../lib/api';
@@ -214,10 +214,43 @@ function Supervisor({ o }: { o?: WorkOrder }) {
   );
 }
 
+interface Note { text: string; lang: 'en' | 'hi'; model: string; generatedAt: string; sourceRevision?: number | string }
+/** Gemini writes the handover from recorded facts only; the server checks every ID it mentions. */
+function GeminiNote() {
+  const [lang, setLang] = useState<'en' | 'hi'>('en');
+  const [notes, setNotes] = useState<Partial<Record<'en' | 'hi', Note>>>({});
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const run = async (l: 'en' | 'hi') => {
+    setLang(l); setErr(''); setBusy(true);
+    try {
+      const r = await fetch('/api/handover/summary', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang: l }) });
+      if (!r.ok) throw new Error(r.status === 404 ? 'Handover writer is not available on this server.' : r.status === 429 ? 'Too many requests. Try again in a minute.' : `Request failed (${r.status})`);
+      const n = (await r.json()) as Note; setNotes(p => ({ ...p, [l]: n }));
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const n = notes[lang];
+  return (
+    <div className="panel scan">
+      <div className="panel-h"><Sparkle size={13} />Handover note<div className="grow" />
+        <div className="tabs" style={{ padding: 2 }}>{(['en', 'hi'] as const).map(l => <button key={l} className={`tab ${lang === l ? 'on' : ''}`} onClick={() => (notes[l] ? setLang(l) : void run(l))}>{l === 'en' ? 'English' : 'हिन्दी'}</button>)}</div>
+      </div>
+      <div className="panel-b col" style={{ gap: 12 }}>
+        {n ? <div className="note" lang={lang}>{n.text}</div> : <div className="muted">{busy ? 'Writing from the recorded facts…' : 'One paragraph for the next shift, written from the record below. Nothing is added that the record does not hold.'}</div>}
+        {err ? <div className="row" style={{ color: 'var(--hold)', fontSize: 13 }}><Led kind="hold" />{err}</div> : null}
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn sm" disabled={busy} onClick={() => void run(lang)}><Sparkle size={14} />{n ? 'Rewrite' : busy ? 'Writing' : 'Write with Gemini'}</button>
+          {n ? <span className="label" style={{ textTransform: 'none', letterSpacing: 0 }}>{n.model === 'template' ? 'Template (no Gemini configured)' : n.model} · {new Date(n.generatedAt).toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' })} IST · IDs checked against the record</span> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Handover({ orders, inv }: { orders: WorkOrder[]; inv: Inventory }) {
   return (
     <div className="col" style={{ gap: 10 }}>
       <div style={{ marginBottom: 6 }}><div style={{ fontSize: 22, fontWeight: 600, color: 'var(--display)' }}>Shift handover</div><div className="muted">Which asset was verified, which part went in, and what is still due, with the reason and the next step.</div></div>
+      <GeminiNote />
       {orders.map(o => {
         const verified = o.confirmations.field === o.revision && o.confirmations.checker === o.revision;
         const changed = o.audit.filter(e => e.ok && e.revisionAfter !== e.revisionBefore).map(describe);

@@ -11,6 +11,7 @@ export type LiveEvent =
   | { t: 'heard'; tool: string; arg: string; heard: string[]; status: 'agrees' | 'no_id_heard' | 'disagrees'; transcript: string }
   | { t: 'error'; message: string }
   | { t: 'gemini_closed'; code: number; reason: string }
+  | { t: 'vision'; ids: string[]; status: 'agrees' | 'disagrees' | 'unreadable' | 'unavailable'; ms?: number }
   | { t: 'go_away' };
 
 export interface LiveHandlers {

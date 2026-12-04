@@ -241,6 +241,12 @@ a { color: inherit; }
 }
 @media (max-width: 600px) { .clock { display: none; } }
 .phone-only { display: none; }
+.vision { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: rgba(0,0,0,.78); border: 1px solid var(--line3); backdrop-filter: blur(8px); animation: enter .35s var(--out) both; white-space: nowrap; }
+.vision b { color: var(--display); font-size: 14px; }
+.vision.agrees { border-color: rgba(61,220,132,.55); } .vision.agrees b { color: var(--ok); }
+.vision.disagrees { border-color: rgba(255,59,48,.6); } .vision.disagrees b { color: var(--hold); }
+.note { font-size: 16px; line-height: 1.6; color: var(--display); white-space: pre-wrap; }
+.note[lang="hi"] { font-size: 17px; line-height: 1.75; }
 .nowrap { white-space: nowrap; }
 @media (max-width: 700px) { .stack-row { flex-wrap: wrap; } .stack-row .pill { margin-left: 22px; } .stack-row .grow { flex: 1 1 calc(100% - 40px); } }
 .pipe { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; position: relative; }

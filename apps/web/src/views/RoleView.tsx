@@ -70,6 +70,13 @@ export function RoleView({ role }: { role: Role }) {
               <div className="grid" />
               <div className="reticle"><i /><i /><i /><i /></div>
               <div className="top"><span>{ROLE_TITLE[role]?.toUpperCase()} · CAM 01</span><span>{order?.id ?? ''} · REV {order?.revision ?? '-'}</span></div>
+              {live.vision && Date.now() - live.vision.at < 8000 ? (
+                <div className={`vision ${live.vision.status}`} key={live.vision.at}>
+                  <span className="label">Gemini read the tag</span>
+                  <b className="mono">{live.vision.ids.join(', ') || (live.vision.status === 'unavailable' ? 'vision unavailable' : 'unreadable')}</b>
+                  <span className="label">{live.vision.status === 'agrees' ? 'matches' : live.vision.status === 'disagrees' ? 'does not match, held' : ''}{live.vision.ms ? ` · ${(live.vision.ms / 1000).toFixed(1)} s` : ''}</span>
+                </div>
+              ) : null}
               <div className="hint"><span className="rec"><Led kind={on ? 'on' : 'off'} />{on ? 'Gemini sees 1 frame / s' : 'Camera off'}</span><span>{scanning ? 'Scanning for a label code' : 'Hold the tag steady in the frame'}</span></div>
             </div>
             <div className="row" style={{ flexWrap: 'wrap' }}>

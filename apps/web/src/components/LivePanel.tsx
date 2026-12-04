@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Ear, Microphone, MicrophoneSlash, PaperPlaneRight, Stop, Waveform, X } from '@phosphor-icons/react';
+import { Camera, Check, Ear, Microphone, MicrophoneSlash, PaperPlaneRight, Stop, Waveform, X } from '@phosphor-icons/react';
 import { pct, type useLive } from '../lib/useLive';
 import { Led, Meter, Typewriter } from './instrument';
 
@@ -105,6 +105,13 @@ export function LivePanel({ live, onStart, hint }: { live: Live; onStart: () => 
                       <span className="label">Heard</span><span className="mono">{t.heard.heard.join(' > ')}</span>
                       <span className="label">Proposed</span><span className="mono" style={t.heard.status === 'agrees' ? undefined : { color: 'var(--hold)' }}>{t.heard.arg}</span>
                       {t.heard.status === 'agrees' ? <Led kind="ok" /> : <Led kind="hold" />}
+                    </div>
+                  ) : null}
+                  {t.camera && t.camera.status !== 'unavailable' ? (
+                    <div className="row" style={{ marginTop: 5, gap: 7, fontSize: 12 }}>
+                      <Camera size={14} color={t.camera.status === 'agrees' ? 'var(--ok)' : 'var(--hold)'} />
+                      <span className="label">Camera read</span><span className="mono" style={t.camera.status === 'agrees' ? undefined : { color: 'var(--hold)' }}>{t.camera.ids.join(', ') || 'no tag'}</span>
+                      {t.camera.status === 'agrees' ? <Led kind="ok" /> : <Led kind="hold" />}
                     </div>
                   ) : null}
                 </div>
