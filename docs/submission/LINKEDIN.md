@@ -1,7 +1,6 @@
-# LinkedIn post draft (#BuildwithGemini)
+# LinkedIn post (#BuildwithGemini)
 
-Post only after the public link and video exist. Attach the video natively (not a YouTube link).
-Keep "Gemini Enterprise" in the stack line only if the supervisor agent is actually registered there by then.
+Post after the public link and video exist. Attach the video natively (not a YouTube link). Paste the text below the line.
 
 ---
 
@@ -16,11 +15,17 @@ What I learned building it: the model is good, and still wrong in ways that matt
 - Deterministic rules check revision, role, stock and evidence
 - A supervisor approves closure with an explicit yes
 
-Result in the benchmark sandbox: 0 unintended writes in 48 trials, about 1.1 s from end of speech to a checked action.
+Result in the benchmark sandbox: 0 unintended writes in 48 trials, about 1.1 s from end of speech to a checked action. (Small sample, synthetic speech.)
 
-Also in the build: Gemini can quote what each person said earlier on an order (read-only, and quotes are treated as records, never as instructions), the shift handover can be played aloud, and a dropped Live session resumes instead of restarting. [Keep this paragraph only after these three have been run against real Gemini. They are unit tested, not yet verified live.]
+Also in the build (the first four were run against real Gemini):
+- Ask the record: "What did I say about the tag?" is answered with a quote, read-only
+- Ask the last shift: the next crew can question the handover
+- Spoken handover in English, Hindi and Kannada (Tamil is built, not yet run live)
+- Spoken safety stop: a bare "Stop" holds the job before Gemini replies
+- Black box replay: the order is re-derived from the audit log, so any edit shows
+- A mistakes-stopped report: every wrong asset, wrong part and missing proof that was blocked
 
-Built with Gemini Live, Gemini Flash (camera tag reading and a Hindi or English shift handover), the Agent Development Kit and Gemini Enterprise.
+Built with Gemini Live, Gemini Flash (camera tag reading and the shift handover) and the Agent Development Kit. The supervisor agent is built with ADK and ready to register in Gemini Enterprise.
 
 Thanks to Hack2Skill, YourStory and Google Cloud India.
 
