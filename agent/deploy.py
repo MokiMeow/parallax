@@ -14,6 +14,7 @@ PROJECT = "parallax-gemini-2026"
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
+    result.add_argument("--project", default=os.environ.get("GOOGLE_CLOUD_PROJECT", PROJECT))
     result.add_argument("--region", default="us-central1")
     result.add_argument("--staging-bucket", required=True, help="Existing gs:// bucket")
     result.add_argument("--service-account", required=True, help="Existing runtime service account")
@@ -27,6 +28,8 @@ def deploy(args: argparse.Namespace) -> str:
         raise ValueError("Deployment requires an HTTPS PARALLAX_URL.")
     if not re.fullmatch(r"gs://[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]", args.staging_bucket):
         raise ValueError("--staging-bucket must name an existing gs:// bucket without a path.")
+    if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", args.project):
+        raise ValueError("--project must be a Google Cloud project ID.")
     if not re.fullmatch(r"[a-z]+-[a-z]+[0-9]", args.region):
         raise ValueError("--region must be a Google Cloud region.")
     if not re.fullmatch(r"[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com", args.service_account):
@@ -42,7 +45,7 @@ def deploy(args: argparse.Namespace) -> str:
     # Avoid capturing a stale import-time model when --model is used.
     root_agent.model = args.model
     # https://docs.cloud.google.com/python/docs/reference/vertexai/latest/vertexai.init
-    vertexai.init(project=PROJECT, location=args.region, staging_bucket=args.staging_bucket)
+    vertexai.init(project=args.project, location=args.region, staging_bucket=args.staging_bucket)
     # https://docs.cloud.google.com/python/docs/reference/vertexai/latest/vertexai.agent_engines.AdkApp
     app = agent_engines.AdkApp(agent=root_agent, enable_tracing=False)
     requirements = [

@@ -162,6 +162,13 @@ describe('handover notes', () => {
   });
 });
 
+describe('health', () => {
+  it('answers /healthz without auth or data', async () => {
+    const { app } = await fixture(); const response = await app.inject('/healthz');
+    expect(response.statusCode).toBe(200); expect(response.json()).toEqual({ ok: true });
+  });
+});
+
 describe('proof data', () => {
   it('returns exact benchmark conditions and scenarios without transcripts', async () => {
     const { app } = await fixture(); const response = await app.inject('/api/proof');

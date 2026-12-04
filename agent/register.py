@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 from typing import Any
 
@@ -94,7 +95,7 @@ def execute(args: argparse.Namespace, session: AuthorizedSession) -> dict[str, A
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("--project", default=PROJECT)
+    result.add_argument("--project", default=os.environ.get("GOOGLE_CLOUD_PROJECT", PROJECT))
     result.add_argument("--app-id", "--engine-id", dest="app_id", required=True)
     result.add_argument("--location", choices=["global", "us", "eu"], default="global")
     result.add_argument("--display-name", default="Parallax supervisor")

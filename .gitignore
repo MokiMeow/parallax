@@ -12,3 +12,4 @@ coverage/
 .uv-cache/
 .voice/
 .claude/worktrees/
+scripts/deploy/.state/

@@ -1,13 +1,12 @@
-# syntax=docker/dockerfile:1.19
 FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/core/package.json packages/core/package.json
 COPY apps/server/package.json apps/server/package.json
 # Include the web workspace once its owner supplies it, without requiring it for W1.
-COPY --exclude=**/node_modules --exclude=**/dist --exclude=**/.npm-cache --exclude=**/.env* --exclude=**/*.pem --exclude=**/*.key apps/ apps/
+COPY apps/ apps/
 RUN npm ci --ignore-scripts
-COPY --exclude=dist --exclude=node_modules packages/core/ packages/core/
+COPY packages/core/ packages/core/
 RUN npm run build
 RUN mkdir -p apps/web/dist
 

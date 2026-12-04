@@ -83,6 +83,8 @@ export async function createApp(options: AppOptions) {
     return { result: response.result, order: response.order };
   };
   app.post('/api/session', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async req => ({ token: issueSession(sessionSchema.parse(req.body), config, now()) }));
+  // Liveness for Cloud Run probes and the DEPLOY runbook. No state, no auth, no data.
+  app.get('/healthz', async () => ({ ok: true }));
   app.get('/api/orders', summaries);
   app.get('/api/orders/:id', getOrder);
   app.get('/api/orders/:id/transcript', async req => { webActor(req); await getOrder(req); return repo.listTranscript(idOf(req)); });

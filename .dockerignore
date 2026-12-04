@@ -1,0 +1,16 @@
+.git
+**/node_modules
+**/dist
+**/.npm-cache
+**/.uv-cache
+**/.venv
+**/__pycache__
+**/.env*
+**/*.pem
+**/*.key
+agent
+bench
+scripts
+.claude
+docs/*
+!docs/evidence
