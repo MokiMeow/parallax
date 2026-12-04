@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Barcode, Camera, SignOut } from '@phosphor-icons/react';
+import { Barcode, Camera, HandPalm, SignOut } from '@phosphor-icons/react';
 import { Brand, Convergence, Holds, Plate, StatusPill, Steps, statusOf } from '../components/ui';
 import { LivePanel, PhoneDock } from '../components/LivePanel';
 import { Conversation } from '../components/Conversation';
 import { Led } from '../components/instrument';
-import { getOrder, loadSession, saveSession, subscribe, type Role } from '../lib/api';
+import { getOrder, loadSession, saveSession, sendCommand, subscribe, type Role } from '../lib/api';
+import { ShiftStart } from '../components/ShiftStart';
 import { useLive } from '../lib/useLive';
 
 const ORDER = new URLSearchParams(location.search).get('order') ?? 'WO-1042';
@@ -62,6 +63,19 @@ export function RoleView({ role }: { role: Role }) {
             <div className="muted">{order.task !== order.title ? `${order.task} · ` : ''}{order.site} · approved spare <span className="mono">{order.approvedSku}</span></div>
           </div>
         ) : null}
+        {order?.holds.some(h => h.code === 'WORKER_HOLD') ? (
+          <div className="hold-banner" role="alert">
+            <HandPalm size={22} weight="fill" />
+            <div className="grow col" style={{ gap: 2 }}>
+              <b>Job on hold{live.stopped ? ': stopped by voice' : ''}</b>
+              <span>{order.holds.find(h => h.code === 'WORKER_HOLD')?.message}</span>
+              <span className="muted">{order.holds.some(h => h.code === 'WORKER_HOLD' && h.role === role) ? 'Only you can resume this job.' : 'The role that raised it must resume this job.'}</span>
+            </div>
+            {order.holds.some(h => h.code === 'WORKER_HOLD' && h.role === role) ? (
+              <button className="btn" onClick={() => { void sendCommand(ORDER, 'resume', {}, order.revision, { token: session.token }).then(r => { setOrder(r.order); setToast(r.result.ok ? 'Job resumed' : r.result.message); }).catch(e => setToast((e as Error).message)); }}>Resume job</button>
+            ) : null}
+          </div>
+        ) : null}
         {order?.holds.length ? <div className="phone-only" style={{ marginBottom: 12 }}><Holds holds={order.holds} /></div> : null}
         <div className="grid-role">
           <div className="col" style={{ gap: 14 }}>
@@ -104,6 +118,7 @@ export function RoleView({ role }: { role: Role }) {
           </div>
           <div className="col" style={{ gap: 14 }}>
             {order ? <div className="desk-only"><Holds holds={order.holds} /></div> : null}
+            <ShiftStart live={live} startLive={() => void live.start(video.current ?? undefined)} />
             <LivePanel live={live} onStart={() => void live.start(video.current ?? undefined)} hint={`Say which tag you are at, e.g. "Main B-12 pe hoon". Correct yourself any time.`} />
             <Conversation orderId={ORDER} auth={{ token: session.token }} />
             {order ? <div className="panel desk-only"><div className="panel-h">Parallax</div><div className="panel-b"><Convergence o={order} compact /></div></div> : null}

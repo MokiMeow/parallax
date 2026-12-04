@@ -4,7 +4,7 @@ import { AuditFeed, Brand, Convergence, Holds, Plate, StatusPill, Steps, describ
 import { Clock, Led, Seg, useCountUp } from '../components/instrument';
 import { Conversation } from '../components/Conversation';
 import { DecisionInbox } from '../vendor/affectui/decision-inbox';
-import { evidenceUrl, getInventory, getMetrics, listOrders, resetDemo, sendCommand, subscribe, type Inventory, type WorkOrder } from '../lib/api';
+import { evidenceUrl, fetchHandoverNote, fetchHandoverSpeech, getInventory, getMetrics, LANGS, listOrders, resetDemo, sendCommand, subscribe, type HandoverNote, type Inventory, type Lang, type WorkOrder } from '../lib/api';
 
 interface Metrics { overall: { timeToConfirmMs: number | null; falseHolds: number; wrongSpareBlocks: number; readbackMismatches: number; returnedJobs: number; holdsByCode: Record<string, number>; toolCallLatencyMs: { p50: number | null; p95: number | null }; commandsByChannel: Record<string, number> } }
 const NEXT: Record<string, string> = { verifying: 'Next: both workers read the asset tag', verified: 'Next: request the approved spare', in_progress: 'Next: finish the job and attach evidence', awaiting_review: 'Next: supervisor review' };
@@ -244,11 +244,10 @@ function Supervisor({ o }: { o: WorkOrder }) {
   );
 }
 
-interface Note { text: string; lang: 'en' | 'hi'; model: string; generatedAt: string }
 /** Gemini writes the handover from recorded facts only; the server checks every ID it mentions. */
 function GeminiNote() {
-  const [lang, setLang] = useState<'en' | 'hi'>('en');
-  const [notes, setNotes] = useState<Partial<Record<'en' | 'hi', Note>>>({});
+  const [lang, setLang] = useState<Lang>('en');
+  const [notes, setNotes] = useState<Partial<Record<Lang, HandoverNote>>>({});
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [speaking, setSpeaking] = useState<'idle' | 'loading' | 'playing'>('idle');
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -258,27 +257,23 @@ function GeminiNote() {
     if (speaking === 'playing') { audio.current?.pause(); setSpeaking('idle'); return; }
     setSpeaking('loading'); setErr('');
     try {
-      const r = await fetch('/api/handover/speech', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang, text: note.text }) });
-      if (!r.ok) { const j = await r.json().catch(() => ({})) as { message?: string }; throw new Error(r.status === 429 ? 'Too many requests. Try again in a minute.' : j.message ?? `Could not read it aloud (${r.status}).`); }
-      const url = URL.createObjectURL(await r.blob());
+      const url = await fetchHandoverSpeech(lang, note.text);
       audio.current?.pause(); const a = new Audio(url); audio.current = a;
       a.onended = () => { setSpeaking('idle'); URL.revokeObjectURL(url); };
       await a.play(); setSpeaking('playing');
     } catch (e) { setErr((e as Error).message); setSpeaking('idle'); }
   };
-  const run = async (l: 'en' | 'hi') => {
+  const run = async (l: Lang) => {
     setLang(l); setErr(''); setBusy(true);
     try {
-      const r = await fetch('/api/handover/summary', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang: l }) });
-      if (!r.ok) throw new Error(r.status === 404 ? 'Handover writer is not available on this server.' : r.status === 429 ? 'Too many requests. Try again in a minute.' : `Request failed (${r.status})`);
-      const n = (await r.json()) as Note; setNotes(p => ({ ...p, [l]: n }));
+      const n = await fetchHandoverNote(l); setNotes(p => ({ ...p, [l]: n }));
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const n = notes[lang];
   return (
     <section className="panel" style={{ borderColor: n ? 'var(--accent-line)' : undefined }}>
       <div className="panel-h"><Sparkle size={15} color="var(--accent)" weight="fill" />Handover note<span className="sub">· written by Gemini from the record</span><div className="grow" />
-        <div className="tabs">{(['en', 'hi'] as const).map(l => <button key={l} className={`tab ${lang === l ? 'on' : ''}`} onClick={() => (notes[l] ? setLang(l) : void run(l))}>{l === 'en' ? 'English' : 'हिन्दी'}</button>)}</div>
+        <div className="tabs">{LANGS.map(l => <button key={l.id} className={`tab ${lang === l.id ? 'on' : ''}`} onClick={() => (notes[l.id] ? setLang(l.id) : void run(l.id))}>{l.label}</button>)}</div>
       </div>
       <div className="panel-b col" style={{ gap: 14 }}>
         {n ? <div className="note" lang={lang} key={lang + n.generatedAt} style={{ animation: 'enter .35s var(--out)' }}>{n.text}</div> : <div className="muted">{busy ? 'Writing from the recorded facts…' : 'One note for the incoming shift, from the record below. Gemini may not add anything the record does not hold; every ID it writes is checked.'}</div>}

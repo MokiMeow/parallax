@@ -16,6 +16,15 @@ export const RECALL_TOOL: FunctionDeclaration = {
   } },
 };
 
+export const ASK_RECORD_TOOL: FunctionDeclaration = {
+  name: 'ask_record',
+  description: 'Read-only. Look across ALL work orders, not only this one, when someone asks what the last shift left: why an order is on hold, who reserved a part, what someone said. Returns per order the status, open holds with next step, reservation state, the last 5 audit lines and matching transcript quotes. Answer only from the result; say IDs digit by digit; never guess.',
+  parameters: { type: Type.OBJECT, properties: {
+    question: str('The question or the words to look for, e.g. tag or Anjali'),
+    order: str('Optional order id such as WO-1043 to look at one order only'),
+  } },
+};
+
 export const WORKER_TOOLS: FunctionDeclaration[] = [
   {
     name: 'report_observation',
@@ -46,6 +55,7 @@ export const WORKER_TOOLS: FunctionDeclaration[] = [
   { name: 'hold_job', description: 'The worker asks to stop or keep the job open (e.g. "ruko", "hold karo").', parameters: { type: Type.OBJECT, properties: { reason: str('Why, in English') }, required: ['reason'] } },
   { name: 'resume_job', description: 'The worker who asked for a hold says to continue.', parameters: { type: Type.OBJECT, properties: {} } },
   RECALL_TOOL,
+  ASK_RECORD_TOOL,
 ];
 
 export const STORES_TOOLS: FunctionDeclaration[] = [
@@ -59,6 +69,7 @@ export const STORES_TOOLS: FunctionDeclaration[] = [
   { name: 'release_reservation', description: 'The clerk cancels the reservation and returns the kit to stock.', parameters: { type: Type.OBJECT, properties: { reason: str('Why') }, required: ['reason'] } },
   { name: 'hold_job', description: 'The clerk asks to hold the job.', parameters: { type: Type.OBJECT, properties: { reason: str('Why') }, required: ['reason'] } },
   RECALL_TOOL,
+  ASK_RECORD_TOOL,
 ];
 
 export const toolsFor = (role: Role): FunctionDeclaration[] => (role === 'stores' ? STORES_TOOLS : WORKER_TOOLS);

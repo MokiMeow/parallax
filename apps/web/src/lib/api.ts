@@ -68,3 +68,23 @@ export function evidenceUrl(uri: string): string {
   const id = uri.split('/').pop()?.replace(/\.jpg$/, '') ?? '';
   return `/api/evidence/${id}`;
 }
+
+export type Lang = 'en' | 'hi' | 'kn' | 'ta';
+export const LANGS: { id: Lang; label: string }[] = [{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिन्दी' }, { id: 'kn', label: 'ಕನ್ನಡ' }, { id: 'ta', label: 'தமிழ்' }];
+export interface HandoverNote { text: string; lang: Lang; model: string; generatedAt: string }
+
+/** POST /api/handover/summary. Errors carry a plain sentence for the UI. */
+export async function fetchHandoverNote(lang: Lang): Promise<HandoverNote> {
+  const r = await fetch('/api/handover/summary', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang }) });
+  if (!r.ok) throw new Error(r.status === 404 ? 'Handover writer is not available on this server.' : r.status === 429 ? 'Too many requests. Try again in a minute.' : `Request failed (${r.status})`);
+  return (await r.json()) as HandoverNote;
+}
+/** POST /api/handover/speech. Resolves to an object URL for the WAV. A 503 means Gemini is not configured. */
+export async function fetchHandoverSpeech(lang: Lang, text: string): Promise<string> {
+  const r = await fetch('/api/handover/speech', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang, text }) });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({})) as { error?: string };
+    throw new Error(r.status === 503 ? 'Spoken handover is not configured on this server. Read the note instead.' : r.status === 429 ? 'Spoken handover is busy. Try again in a minute.' : j.error ?? `Could not read it aloud (${r.status}).`);
+  }
+  return URL.createObjectURL(await r.blob());
+}

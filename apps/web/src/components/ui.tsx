@@ -144,7 +144,7 @@ export function describe(e: AuditEvent): string {
     case 'stores_confirm': return 'Reserved one kit';
     case 'attach_evidence': return a.kind === 'part_tag' ? `Part tag read ${a.read}` : 'Completion photo';
     case 'record_progress': return `${a.kind === 'exception' ? 'Exception' : 'Progress'}: ${a.text}`;
-    case 'hold': return `Hold: ${a.reason}`;
+    case 'hold': return a.reason?.startsWith('Stopped by voice') ? 'Stopped by voice' : `Hold: ${a.reason}`;
     case 'return_job': return `Returned: ${a.reason}`;
     case 'approve_closure': return 'Approved closure';
     case 'submit_for_review': return 'Submitted for review';
