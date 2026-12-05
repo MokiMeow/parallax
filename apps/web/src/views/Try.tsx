@@ -102,13 +102,14 @@ export function Try() {
             <p className="muted">See the order, the two reads and any hold change live as you talk. Open it on a laptop or a third screen.</p>
             <a className="btn lg try-cta" href="/board">Open the control room <ArrowRight size={16} /></a>
             <a className="try-sec desk-only" href="/demo">Watch the 90 second story <ArrowRight size={13} /></a>
+            <a className="try-sec" href="/labels" target="_blank" rel="noopener">Pump tags to show the camera <ArrowRight size={13} /></a>
           </section>
         </div>
 
         <div className="try-foot">
           <div className="try-note">
             <Microphone size={16} />
-            <span>Needs Chrome or Safari. Allow the microphone when asked. Works best with headphones off and in a quiet room.</span>
+            <span>Needs Chrome or Safari. Allow the microphone and camera when asked. To try the camera, open the <a href="/labels" target="_blank" rel="noopener">pump tags</a> on a laptop and point the phone at B-12.</span>
           </div>
           <div className="try-fresh">
             <div className="col" style={{ gap: 2, minWidth: 0 }}>

@@ -15,7 +15,7 @@ export function Labels() {
   return (
     <div style={{ background: '#fff', color: '#111', minHeight: '100vh', padding: 24 }}>
       <style>{'@media print { .noprint { display: none } @page { margin: 12mm } } .lbl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px } .lbl-card { display: flex; gap: 18px; align-items: center } @media screen and (max-width: 700px) { .lbl-grid { grid-template-columns: minmax(0, 1fr) } .lbl-card { gap: 12px !important; padding: 12px !important } .lbl-id { font-size: 44px !important } .lbl-card img { width: 88px; height: 88px } }'}</style>
-      <div className="noprint row" style={{ marginBottom: 16 }}><b>Parallax demo labels</b><span style={{ color: '#666' }}>Print, cut and tape to the props. Synthetic IDs only.</span><div className="grow" /><button className="btn" style={{ background: '#111', color: '#fff' }} onClick={() => window.print()}>Print</button></div>
+      <div className="noprint row" style={{ marginBottom: 16 }}><b>Parallax demo labels</b><span style={{ color: '#666' }}>Point the phone camera at a tag on this screen, or print and tape them to props. Synthetic IDs only.</span><div className="grow" /><button className="btn" style={{ background: '#111', color: '#fff' }} onClick={() => window.print()}>Print</button></div>
       <div className="lbl-grid">
         {LABELS.map(l => (
           <div key={l.id} className="lbl-card" style={{ border: '3px solid #111', borderRadius: 14, padding: 18, breakInside: 'avoid' }}>

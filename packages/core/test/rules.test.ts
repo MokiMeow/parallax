@@ -299,7 +299,7 @@ describe('spoken results are plain words and keep the facts', () => {
     const h = harness();
     expect(h.step('observe', { asset: 'B-12', source: 'scan' }).say).toBe('Noted, B-12. Now the checker reads the tag too, then you both confirm.');
     expect(h.step('confirm', { asset: 'B-12' }).say).toMatch(/checker has not read the tag/);
-    expect(h.step('observe', { asset: 'B-21', source: 'scan' }, 'checker').say).toMatch(/field technician read B-12, so the job is on hold/);
+    expect(h.step('observe', { asset: 'B-21', source: 'scan' }, 'checker').say).toMatch(/^Careful: this job is for B-12, not B-21. .*field technician read B-12, so the job is on hold/);
     expect(h.step('confirm', { asset: 'B-12' }).say).toMatch(/One of you read B-12, the other B-21/);
     const r = h.step('hold', { reason: 'check' });
     expect(r.message).toBe('Job held for clarification.');

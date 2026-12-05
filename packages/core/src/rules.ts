@@ -93,10 +93,11 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
         mismatch();
         const other = worker === 'field' ? 'checker' : 'field technician';
         const theirs = worker ? order.observations[worker === 'field' ? 'checker' : 'field']?.asset : undefined;
-        return ok('Asset observation recorded. Both workers must confirm this revision.', 'OK',
+        const careful = cmd.args.asset !== order.expectedAsset ? ` Careful: this job is for ${order.expectedAsset}, not ${cmd.args.asset}.` : '';
+        return ok('Asset observation recorded. Both workers must confirm this revision.', 'OK', (careful + ' ' + (
           !theirs ? `Noted, ${cmd.args.asset}. Now the ${other} reads the tag too, then you both confirm.`
             : theirs === cmd.args.asset ? `Noted, ${cmd.args.asset}. The ${other} saw the same, so you can both confirm now.`
-              : `Noted, ${cmd.args.asset}. But the ${other} read ${theirs}, so the job is on hold until you agree.`);
+              : `Noted, ${cmd.args.asset}. But the ${other} read ${theirs}, so the job is on hold until you agree.`)).trim());
       }
       case 'confirm':
         if (order.observations.field?.asset !== order.expectedAsset || order.observations.checker?.asset !== order.expectedAsset || cmd.args.asset !== order.expectedAsset) {

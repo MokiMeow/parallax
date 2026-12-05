@@ -112,6 +112,7 @@ export function RoleView({ role }: { role: Role }) {
             <div className="row" style={{ flexWrap: 'wrap' }}>
               <button className="btn" disabled={!on || !canScan} title={canScan ? undefined : SCAN_NOTE} onClick={() => setScanning(s => !s)}><Barcode size={16} />{scanning ? 'Stop scan' : 'Scan label'}</button>
               {canScan ? null : <span className="faint" style={{ fontSize: 12 }}>{SCAN_NOTE}</span>}
+              <a className="faint" style={{ fontSize: 12 }} href="/labels" target="_blank" rel="noopener">No tag nearby? Open the pump tags on another screen</a>
               <form className="row" style={{ flex: '1 1 280px' }} onSubmit={e => { e.preventDefault(); const id = manual.trim().toUpperCase(); if (id) { live.client.current?.scan(id); setManual(''); setToast(`Entered ${id}`); } }}>
                 <input className="input grow mono" style={{ height: 36, minWidth: 0, flex: 1 }} value={manual} onChange={e => setManual(e.target.value)} placeholder="Or type the tag, e.g. B-12" disabled={!on} />
                 <button className="btn" disabled={!on || !manual.trim()} type="submit">Enter</button>
