@@ -85,7 +85,7 @@ describe('spoken safety stop over the relay', () => {
     expect(String((hold[0]!.args as { reason: string }).reason)).toContain('Stopped by voice');
     expect(f.events.filter(e => e.t === 'stopped')).toEqual([expect.objectContaining({ t: 'stopped', ok: true, word: 'ruko' })]);
     expect(f.execute.mock.calls.filter(c => c[1] === 'hold')).toHaveLength(1);
-    expect(f.sendClientContent).toHaveBeenCalled();
+    expect(f.sendClientContent).not.toHaveBeenCalled(); // Gemini heard the stop itself; no second confirmation
     // The Board's SSE stream is fed by this bus event.
     expect(seen.filter(c => c.last === 'hold' && c.holds.some(h => h.code === 'WORKER_HOLD'))).toHaveLength(1);
   });
