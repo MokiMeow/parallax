@@ -66,7 +66,8 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
     }
   };
   const result = (ok: boolean, code: string, message: string, say = message, missing?: string[]): Result => ({ ok, code, message, say, ...(missing ? { missing } : {}) });
-  const ok = (message: string, code = 'OK') => result(true, code, message);
+  /** message is the audit and screen text; say is what Gemini tells the person, in plain words. */
+  const ok = (message: string, code = 'OK', say = message) => result(true, code, message, say);
   const fail = (code: string, message: string, say = message, missing?: string[]) => result(false, code, message, say, missing);
   function run(): Result {
     if (cmd.command === 'voice_check') return cmd.args.source === 'camera'
@@ -86,25 +87,36 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
           return fail('TAG_UNCLEAR', 'Unknown asset tag.', 'Ask them to hold the tag steady in view or scan it.');
         }
         clear('TAG_UNCLEAR', true);
-        if (worker && order.observations[worker]?.asset === cmd.args.asset) return ok('This asset observation is already recorded.', 'DUPLICATE');
+        if (worker && order.observations[worker]?.asset === cmd.args.asset) return ok('This asset observation is already recorded.', 'DUPLICATE', `Already noted, you are at ${cmd.args.asset}.`);
         revise();
         if (worker) order.observations[worker] = { ...cmd.args, at: now, revision: order.revision, by: actor.userId };
         mismatch();
-        return ok('Asset observation recorded. Both workers must confirm this revision.');
+        const other = worker === 'field' ? 'checker' : 'field technician';
+        const theirs = worker ? order.observations[worker === 'field' ? 'checker' : 'field']?.asset : undefined;
+        return ok('Asset observation recorded. Both workers must confirm this revision.', 'OK',
+          !theirs ? `Noted, ${cmd.args.asset}. Now the ${other} reads the tag too, then you both confirm.`
+            : theirs === cmd.args.asset ? `Noted, ${cmd.args.asset}. The ${other} saw the same, so you can both confirm now.`
+              : `Noted, ${cmd.args.asset}. But the ${other} read ${theirs}, so the job is on hold until you agree.`);
       }
       case 'confirm':
-        if (order.observations.field?.asset !== order.expectedAsset || order.observations.checker?.asset !== order.expectedAsset || cmd.args.asset !== order.expectedAsset) return fail('ASSET_MISMATCH', 'Both observations must match the expected asset.');
-        if (worker && order.confirmations[worker] === order.revision) return ok('Already confirmed at this revision.', 'DUPLICATE');
+        if (order.observations.field?.asset !== order.expectedAsset || order.observations.checker?.asset !== order.expectedAsset || cmd.args.asset !== order.expectedAsset) {
+          const f = order.observations.field?.asset, c = order.observations.checker?.asset;
+          return fail('ASSET_MISMATCH', 'Both observations must match the expected asset.',
+            !f || !c ? `Not yet. The ${!f ? 'field technician' : 'checker'} has not read the tag. Once they do, confirm again.`
+              : f !== c ? `Can't confirm yet. One of you read ${f}, the other ${c}. Check the tag together first.`
+                : `Can't confirm. You both read ${f}, but this order is for ${order.expectedAsset}. Check you are at the right machine.`);
+        }
+        if (worker && order.confirmations[worker] === order.revision) return ok('Already confirmed at this revision.', 'DUPLICATE', 'You already confirmed this one.');
         if (worker) order.confirmations[worker] = order.revision;
-        return ok('Asset confirmed at the current revision.');
+        return ok('Asset confirmed at the current revision.', 'OK', 'Confirmed, thanks.');
       case 'hold':
         hold('WORKER_HOLD', cmd.args.reason, 'The role that raised this hold must resume the job.', true);
-        return ok('Job held for clarification.');
+        return ok('Job held for clarification.', 'OK', 'Okay, the job is stopped. It stays on hold until you say carry on.');
       case 'resume':
         clear('WORKER_HOLD', true);
-        return ok('Your worker hold is cleared.');
+        return ok('Your worker hold is cleared.', 'OK', 'Hold lifted, you can carry on.');
       case 'propose_spare': {
-        if (!isVerified(order)) return fail('NOT_VERIFIED', 'Both workers must confirm the current revision.');
+        if (!isVerified(order)) return fail('NOT_VERIFIED', 'Both workers must confirm the current revision.', 'Not yet. You and the other worker both need to confirm the tag first.');
         const item = Object.hasOwn(inventory, cmd.args.sku) ? inventory[cmd.args.sku] : undefined;
         if (!item) return fail('UNKNOWN_SPARE', 'This spare is not in the catalogue.');
         if (!item.fits.includes(order.expectedAsset)) return fail('WRONG_SPARE', `Use ${order.approvedSku}, which fits ${order.expectedAsset}.`);
@@ -127,7 +139,7 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
       case 'stores_confirm': {
         if (reservation?.state === 'reserved') return ok('The kit is already reserved.', 'DUPLICATE');
         if (reservation?.state !== 'proposed') return fail('RESERVATION_REQUIRED', 'A proposed reservation is required.');
-        if (!isVerified(order)) return fail('NOT_VERIFIED', 'Both workers must confirm the current revision.');
+        if (!isVerified(order)) return fail('NOT_VERIFIED', 'Both workers must confirm the current revision.', 'Not yet. You and the other worker both need to confirm the tag first.');
         if (!reservation.readback?.matched || reservation.readback.revision !== order.revision) return fail('READBACK_MISMATCH', 'Stores must read back the exact SKU at the current revision.');
         const item = inventory[reservation.sku];
         if (!item || !item.fits.includes(order.expectedAsset)) return fail('WRONG_SPARE', `Use ${order.approvedSku}.`);
@@ -142,7 +154,7 @@ export function apply(state: State, cmd: Command, ctx: Context): Applied {
       }
       case 'reaffirm_reservation':
         if (reservation?.state !== 'held_for_review') return fail('RESERVATION_REQUIRED', 'A held reservation is required.');
-        if (!isVerified(order)) return fail('NOT_VERIFIED', 'Both workers must confirm the current revision.');
+        if (!isVerified(order)) return fail('NOT_VERIFIED', 'Both workers must confirm the current revision.', 'Not yet. You and the other worker both need to confirm the tag first.');
         if (!inventory[reservation.sku]?.fits.includes(order.expectedAsset)) return fail('WRONG_SPARE', `Release this kit and propose ${order.approvedSku}.`);
         reservation.state = 'reserved'; reservation.reservedRevision = order.revision;
         clear('ASSET_CHANGED_AFTER_RESERVATION');
