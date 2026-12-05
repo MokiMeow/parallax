@@ -101,8 +101,8 @@ function goAwayWaitMs(timeLeft: unknown): number {
 /** Which language to confirm a spoken stop in, from the stop word itself (ruko means Hindi, so reply in Hindi). */
 export function stopLanguage(word: string): string {
   const w = word.toLowerCase();
-  if (/ruko|roko|रुको|रोको/.test(w)) return 'Hindi (or Hinglish)';
-  if (/nillisi|ನಿಲ್ಲಿಸಿ|ನಿಲ್ಲು/.test(w)) return 'Kannada';
+  if (/ruko|roko|rugo|rooko|रुको|रोको/.test(w)) return 'Hindi (or Hinglish)';
+  if (/nillisi|nilisi|ನಿಲ್ಲಿಸಿ|ನಿಲ್ಲು/.test(w)) return 'Kannada';
   if (/niru|நிறுத்து/.test(w)) return 'Tamil';
   if (/nillu/.test(w)) return 'Kannada';
   return 'the language the worker has been using';

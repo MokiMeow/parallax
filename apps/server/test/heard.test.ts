@@ -71,3 +71,12 @@ describe('spoken stop language and handover audio', () => {
     expect(wrapped.length).toBe(480 + 44);
   });
 });
+
+import { findStopWord } from '../src/live/stop.js';
+describe('common mishearings of stop words', () => {
+  it('treats "Rugo. Rugo." and "nilisi" as stops, not "rugo B-12"', () => {
+    expect(findStopWord('Rugo. Rugo.', false)).toBe('rugo');
+    expect(findStopWord('Nilisi.', true)).toBe('nilisi');
+    expect(findStopWord('rugo B-12 hai', true)).toBeUndefined();
+  });
+});

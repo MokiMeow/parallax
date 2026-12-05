@@ -9,7 +9,7 @@
  * - While the worker is still talking (final = false) it fires only on a repeated stop word ("stop stop", "ruko ruko"),
  *   so the start of a longer sentence cannot trigger it. At the end of the utterance one bare stop word is enough.
  */
-const STOP_WORDS = new Set(['stop', 'ruko', 'roko', 'nillisi', 'nillu', 'niruthu', 'niruttu', 'nirutthu', 'रुको', 'रोको', 'ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲು', 'நிறுத்து', 'நில்லு']);
+const STOP_WORDS = new Set(['stop', 'ruko', 'roko', 'rugo', 'rooko', 'nillisi', 'nilisi', 'nillu', 'niruthu', 'niruttu', 'nirutthu', 'रुको', 'रोको', 'ನಿಲ್ಲಿಸಿ', 'ನಿಲ್ಲು', 'நிறுத்து', 'நில்லு']);
 const FILLER = new Set(['please', 'now', 'everyone', 'everybody', 'all', 'sab', 'abhi', 'turant', 'jaldi', 'right', 'sabhi', 'सब', 'अभी']);
 
 export function findStopWord(text: string, final = true): string | undefined {
