@@ -43,7 +43,7 @@ export function RoleView({ role }: { role: Role }) {
   }, [scanning, live.client]);
 
   if (!valid) {
-    return (<><div className="topbar"><Brand sub={ROLE_TITLE[role]} /></div><div className="page"><div className="panel panel-b">Please <a href="/">join as {ROLE_TITLE[role]}</a> first.</div></div></>);
+    return (<><div className="topbar"><Brand sub={ROLE_TITLE[role]} /></div><div className="page"><div className="panel panel-b">Please <a href="/#join">join as {ROLE_TITLE[role]}</a> first.</div></div></>);
   }
   const mine = order?.observations[role as 'field' | 'checker']?.asset;
   const partnerRole = role === 'field' ? 'checker' : 'field';

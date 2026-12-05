@@ -2,8 +2,9 @@ import { GoogleGenAI } from '@google/genai';
 import type { LiveConfig } from './live/relay.js';
 
 export type ModelClient = Pick<GoogleGenAI, 'models'>;
-export function createModelClient(config: LiveConfig): GoogleGenAI | undefined {
-  if (config.backend === 'vertex') return new GoogleGenAI({ vertexai: true, project: config.project, location: config.location });
+/** location overrides config.location: on Vertex the Live model and the Flash/TTS models are served from different locations. */
+export function createModelClient(config: LiveConfig, location = config.location): GoogleGenAI | undefined {
+  if (config.backend === 'vertex') return new GoogleGenAI({ vertexai: true, project: config.project, location });
   if (config.backend === 'apikey') return new GoogleGenAI({ apiKey: config.apiKey, httpOptions: { apiVersion: 'v1beta' } });
   return undefined;
 }

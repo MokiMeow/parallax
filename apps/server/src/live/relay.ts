@@ -35,7 +35,7 @@ export function readLiveConfig(env: NodeJS.ProcessEnv = process.env): LiveConfig
 
 type Log = (line: Record<string, string | number | boolean>) => void;
 interface Deps { repo: Repo; bus: OrderBus; execute: CommandExecutor; evidence: EvidenceStore; verify: (token: string) => Actor; config: LiveConfig; log: Log; reconnectBaseMs?: number; stableMs?: number;
-  ai?: Pick<GoogleGenAI, 'live' | 'models'>; tagReader?: TagReader; stats?: LiveStats }
+  ai?: Pick<GoogleGenAI, 'live' | 'models'>; liveAi?: Pick<GoogleGenAI, 'live'>; tagReader?: TagReader; stats?: LiveStats }
 
 const ROLE_LABEL: Record<Role, string> = { field: 'field technician', checker: 'checker', stores: 'stores clerk', supervisor: 'supervisor' };
 const VOICE_RMS = 700; // PCM16 RMS above this counts as speech (~ -33 dBFS)
@@ -100,6 +100,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2_000_000 });
   const sessions = new Set<LiveSession>();
   const ai = deps.ai ?? createModelClient(deps.config);
+  const liveAi = deps.liveAi ?? ai;
   const tagReader = deps.tagReader ?? createTagReader(ai);
   const stats = deps.stats ?? new LiveStats();
 
@@ -139,7 +140,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
   /** Open (or re-open with the latest resumption handle) the upstream Gemini socket. Each socket has a generation so a stale close never triggers a second reconnect. */
   async function connectUpstream(s: LiveSession, order: WorkOrder, handle?: string): Promise<void> {
     const gen = ++s.upstreamGen;
-    const session = await ai!.live.connect({
+    const session = await liveAi!.live.connect({
       model: deps.config.model,
       config: {
         responseModalities: [Modality.AUDIO],
