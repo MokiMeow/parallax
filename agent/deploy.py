@@ -4,6 +4,7 @@ import argparse
 import os
 import re
 from contextlib import chdir
+from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 
@@ -18,6 +19,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--region", default="us-central1")
     result.add_argument("--staging-bucket", required=True, help="Existing gs:// bucket")
     result.add_argument("--service-account", required=True, help="Existing runtime service account")
+    result.add_argument("--update", default="", help="Existing reasoningEngines name to update")
     result.add_argument("--model-location", default="global", help="Gemini location")
     result.add_argument("--model", default=os.environ.get("PARALLAX_MODEL", "gemini-3.8-flash"))
     return result
@@ -44,7 +46,7 @@ def deploy(args: argparse.Namespace) -> str:
     from parallax_supervisor.agent import model_for, root_agent
 
     # Avoid capturing a stale import-time model when --model is used.
-    root_agent.model = model_for(args.model, args.model_location)
+    root_agent.model = model_for(args.model, args.model_location, args.project)
     # https://docs.cloud.google.com/python/docs/reference/vertexai/latest/vertexai.init
     vertexai.init(project=args.project, location=args.region, staging_bucket=args.staging_bucket)
     # https://docs.cloud.google.com/python/docs/reference/vertexai/latest/vertexai.agent_engines.AdkApp
@@ -66,7 +68,13 @@ def deploy(args: argparse.Namespace) -> str:
     # The SDK tar preserves relative paths. Absolute Windows paths break cloud imports.
     with chdir(root):
         # https://docs.cloud.google.com/python/docs/reference/vertexai/latest/vertexai.agent_engines.AgentEngine#create
-        remote = agent_engines.create(
+        # Update in place keeps the engine ID, so a Gemini Enterprise registration stays valid.
+        action = (
+            partial(agent_engines.update, resource_name=args.update)
+            if args.update
+            else agent_engines.create
+        )
+        remote = action(
             agent_engine=app,
             display_name="Parallax supervisor",
             description="Evidence-led maintenance supervisor assistant for Parallax.",
@@ -77,6 +85,7 @@ def deploy(args: argparse.Namespace) -> str:
                 "PARALLAX_URL": url,
                 "PARALLAX_MODEL": args.model,
                 "PARALLAX_MODEL_LOCATION": args.model_location,
+                "PARALLAX_MODEL_PROJECT": args.project,
                 "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
             },
             min_instances=0,

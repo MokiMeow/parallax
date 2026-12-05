@@ -38,14 +38,25 @@ you may then explain them in the user's language. For an unknown write outcome a
 supervisor to inspect the job. Never automatically repeat a write.
 """
 
+
 # https://adk.dev/agents/llm-agents/ (Agent configuration and Python function tools)
 # Model: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-3-8-flash
-def model_for(name: str, location: str | None = None) -> Gemini:
+def model_for(name: str, location: str | None = None, project: str | None = None) -> Gemini:
     """Gemini 3.8 models answer on Vertex only at the global location (us-central1
     returns 404, checked 5 Dec 2026). Agent Engine sets its own region as the
     default location, so the model client is pinned here explicitly."""
     loc = location or os.environ.get("PARALLAX_MODEL_LOCATION", "global")
-    return Gemini(model=name, client_kwargs={"location": loc})
+    kwargs: dict[str, object] = {"location": loc}
+    # On Agent Engine the async (Gemini Enterprise) path can pick up the host's
+    # project from metadata, which has no eligible billing (403). Pin ours.
+    project = (
+        project
+        or os.environ.get("PARALLAX_MODEL_PROJECT")
+        or os.environ.get("GOOGLE_CLOUD_PROJECT")
+    )
+    if project:
+        kwargs.update(vertexai=True, project=project)
+    return Gemini(model=name, client_kwargs=kwargs)
 
 
 root_agent = Agent(
