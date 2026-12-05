@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 export interface Config {
   port: number; repo: 'memory' | 'firestore'; project?: string; evidenceBucket?: string;
-  sessionSecret: string; crewCode: string; adminKey?: string; serviceUrl?: string; agentSaEmail?: string; agentDevToken?: string; production: boolean;
+  sessionSecret: string; crewCode: string; adminKey?: string; serviceUrl?: string; agentSaEmail?: string; agentDevToken?: string; production: boolean; demoPublicReset: boolean;
 }
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === 'production';
@@ -15,5 +15,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     crewCode: env.CREW_CODE || '', adminKey: env.ADMIN_KEY || undefined,
     serviceUrl: env.SERVICE_URL || undefined, agentSaEmail: env.AGENT_SA_EMAIL || undefined,
     agentDevToken: env.AGENT_DEV_TOKEN ? z.string().min(24).max(4096).parse(env.AGENT_DEV_TOKEN) : undefined, production,
+    // Public demo only: lets anyone reset the demo job (rate limited). Off unless DEMO_PUBLIC_RESET=1.
+    demoPublicReset: env.DEMO_PUBLIC_RESET === '1',
   };
 }

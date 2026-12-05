@@ -40,6 +40,7 @@ Server configuration, as read from `apps/server/src/config.ts` and `live/relay.t
 | `EVIDENCE_BUCKET` | 40 | without it photos stay in memory and vanish on restart |
 | `SESSION_SECRET`, `CREW_CODE` | 20 (secrets) | server refuses to start in production without both |
 | `ADMIN_KEY` | 20 (secret) | demo admin and supervisor web actions, reset route |
+| `DEMO_PUBLIC_RESET` | 40 | `1` enables `POST /api/demo/reset` (the "Start fresh" button on `/try`). Unset or any other value returns 404. Limits: 2 per minute per IP and one reset per 30 s overall. Public demo only; remove it from the `ENVV` line for a private deployment |
 | `LIVE_BACKEND`, `LIVE_LOCATION` | 40 | `vertex` with LIVE_LOCATION `us-central1` (gemini-3.8-live) and MODEL_LOCATION `global` (Flash, TTS, vision); each 404s in the other location, checked 5 Dec 2026, or `apikey` |
 | `GEMINI_API_KEY` | 20 (secret, only for `apikey`) | |
 | `SERVICE_URL` | 40 | exact ID-token audience, `https://SERVICE-PROJECT_NUMBER.REGION.run.app` |

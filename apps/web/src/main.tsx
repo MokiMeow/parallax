@@ -11,6 +11,7 @@ import { Labels } from './views/Labels';
 import { Proof } from './views/Proof';
 import { Report } from './views/Report';
 import { Demo } from './views/Demo';
+import { Try } from './views/Try';
 
 function Route() {
   const path = location.pathname.replace(/\/+$/, '') || '/';
@@ -21,6 +22,7 @@ function Route() {
   if (path === '/labels') return <Labels />;
   if (path === '/proof') return <Proof />;
   if (path === '/demo') return <Demo />;
+  if (path === '/try') return <Try />;
   if (path === '/report') return <Report />;
   return <Join />;
 }

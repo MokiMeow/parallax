@@ -4,6 +4,7 @@ import { Brand, Plate } from '../components/ui';
 import { Led } from '../components/instrument';
 import { ToolCallCard } from '../vendor/affectui/tool-call-card';
 import { saveSession, startSession, type Role } from '../lib/api';
+import { DEMO_CREW_CODE } from '../lib/demo';
 import './landing.css';
 
 /* ---------------------------------------------------------------- the story the hero plays (WO-1042, as recorded) */
@@ -234,7 +235,7 @@ const RECALL: [string, string, string, boolean?][] = [
 export function Join() {
   const [pick, setPick] = useState<(typeof ROLES)[number] | null>(null);
   const [name, setName] = useState(localStorage.getItem('parallax.name') ?? '');
-  const [code, setCode] = useState(localStorage.getItem('parallax.crew') ?? '');
+  const [code, setCode] = useState(localStorage.getItem('parallax.crew') || DEMO_CREW_CODE);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -258,7 +259,7 @@ export function Join() {
         <span style={{ marginRight: 14, display: 'flex' }}><Brand /></span>
         <a className="lk" href="#how">How it works</a><a className="lk" href="#recall">Recall</a><a className="lk" href="#use-cases">Use cases</a><a className="lk" href="/proof">Proof</a>
         <div className="grow" />
-        <a className="btn ghost sm desk-only" href="#join">Join a crew</a>
+        <a className="btn ghost sm desk-only" href="/try">Join a crew</a>
         <a className="btn primary sm" href="/board">Open control room</a>
       </nav>
 
@@ -267,7 +268,7 @@ export function Join() {
           <span className="lp-eyebrow"><b>Parallax</b> · voice work orders on Gemini Live</span>
           <h1 className="lp-h"><span className="nb">Two people.</span> <span className="nb">One asset.</span><br /><span className="soft">One record.</span></h1>
           <p className="lp-lead">B-12 and B-21 sound the same on a plant floor. Parallax lets a crew run the job by voice, and holds it until two people have read the same tag.</p>
-          <div className="ctas"><a className="btn accent lg" href="#join">Try it on two phones <ArrowRight size={16} /></a><a className="btn lg" href="#how">See how it decides</a></div>
+          <div className="ctas"><a className="btn accent lg" href="/try">Try it now <ArrowRight size={16} /></a><a className="btn lg" href="#how">See how it decides</a></div>
         </section>
 
         <Scene />
@@ -340,8 +341,9 @@ export function Join() {
                   <form className="col" style={{ padding: '4px 18px 18px 68px', gap: 10, animation: 'enter .25s var(--out)' }} onSubmit={e => { e.preventDefault(); void go(); }}>
                     <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
                       <input className="input grow" style={{ minWidth: 140 }} value={name} onChange={e => setName(e.target.value)} placeholder="Your name" autoFocus />
-                      <input className="input grow" style={{ minWidth: 140 }} type="password" value={code} onChange={e => setCode(e.target.value)} placeholder="Crew code" />
+                      <input className="input grow" style={{ minWidth: 140 }} type={code === DEMO_CREW_CODE ? 'text' : 'password'} value={code} onChange={e => setCode(e.target.value)} placeholder="Crew code" aria-describedby="demo-code-hint" />
                     </div>
+                    {code === DEMO_CREW_CODE ? <div id="demo-code-hint" className="faint" style={{ fontSize: 12.5 }}>Demo crew code is filled in</div> : null}
                     <button className="btn primary" style={{ alignSelf: 'flex-start' }} disabled={busy || !code} type="submit">Join as {r.title.toLowerCase()} <ArrowRight size={14} /></button>
                     {err ? <div style={{ color: 'var(--hold-ink)', fontSize: 13 }}>{err}</div> : null}
                   </form>

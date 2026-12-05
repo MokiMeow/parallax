@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Barcode, Camera, HandPalm, SignOut } from '@phosphor-icons/react';
+import { ArrowRight, Barcode, Camera, CircleNotch, HandPalm, SignOut } from '@phosphor-icons/react';
 import { Brand, Convergence, Holds, Plate, StatusPill, Steps, statusOf } from '../components/ui';
 import { LivePanel, PhoneDock } from '../components/LivePanel';
 import { Conversation } from '../components/Conversation';
 import { Led } from '../components/instrument';
+import { Coach } from '../components/Coach';
+import { DEMO_NAMES, isDemoRole, joinDemo, joinErrorText } from '../lib/demo';
 import { getOrder, loadSession, saveSession, sendCommand, subscribe, type Role } from '../lib/api';
 import { ShiftStart } from '../components/ShiftStart';
 import { useLive } from '../lib/useLive';
@@ -24,6 +26,8 @@ export function RoleView({ role }: { role: Role }) {
   const canScan = typeof window !== 'undefined' && !!window.BarcodeDetector;
   const [manual, setManual] = useState('');
   const [toast, setToast] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [joinErr, setJoinErr] = useState('');
 
   useEffect(() => { void getOrder(ORDER).then(setOrder).catch(() => undefined); return subscribe(o => { if (o.id === ORDER) setOrder(o); }); }, [setOrder]);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 3200); return () => clearTimeout(t); } return undefined; }, [toast]);
@@ -43,7 +47,15 @@ export function RoleView({ role }: { role: Role }) {
   }, [scanning, live.client]);
 
   if (!valid) {
-    return (<><div className="topbar"><Brand sub={ROLE_TITLE[role]} /></div><div className="page"><div className="panel panel-b">Please <a href="/#join">join as {ROLE_TITLE[role]}</a> first.</div></div></>);
+    return (<><div className="topbar"><Brand sub={ROLE_TITLE[role]} /></div><div className="page"><div className="panel panel-b join-card">
+      <div className="join-t">Join the demo to continue</div>
+      <p className="muted" style={{ margin: 0 }}>You are not in a crew yet. One tap joins as {isDemoRole(role) ? DEMO_NAMES[role] : 'a crew member'}, the {ROLE_TITLE[role]?.toLowerCase()}.</p>
+      <button className="btn accent lg" disabled={joining} onClick={() => { setJoining(true); setJoinErr(''); void joinDemo(role as 'field' | 'checker').catch(e => { setJoinErr(joinErrorText(e)); setJoining(false); }); }}>
+        {joining ? <CircleNotch size={16} className="spin" /> : null}Join the demo as {ROLE_TITLE[role]}{joining ? null : <ArrowRight size={16} />}
+      </button>
+      {joinErr ? <div role="alert" style={{ color: 'var(--hold-ink)', fontSize: 13 }}>{joinErr}</div> : null}
+      <a className="join-alt" href="/#join">Use a different crew code</a>
+    </div></div></>);
   }
   const mine = order?.observations[role as 'field' | 'checker']?.asset;
   const partnerRole = role === 'field' ? 'checker' : 'field';
@@ -121,6 +133,7 @@ export function RoleView({ role }: { role: Role }) {
           </div>
           <div className="col" style={{ gap: 14 }}>
             {order ? <div className="desk-only"><Holds holds={order.holds} /></div> : null}
+            <Coach />
             <ShiftStart live={live} startLive={() => void live.start(video.current ?? undefined)} />
             <LivePanel live={live} onStart={() => void live.start(video.current ?? undefined)} hint={`Say which tag you are at, e.g. "Main B-12 pe hoon". Correct yourself any time.`} />
             <Conversation orderId={ORDER} auth={{ token: session.token }} />

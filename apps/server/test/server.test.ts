@@ -149,6 +149,21 @@ describe('Fastify API with MemoryRepo', () => {
     const response = await app.inject({ method: 'POST', url: '/api/orders/WO-1042/commands', headers: { ADMIN_KEY: config.adminKey }, payload: { command: 'change_expected_asset', args: { asset: 'B-21', reason: 'demo' }, expectedRevision: 1, idempotencyKey: 'admin-change' } }); expect(response.json().result.ok).toBe(true);
     const disabled = await fixture({ config: { ...config, adminKey: undefined } }); expect((await disabled.app.inject({ method: 'POST', url: '/api/admin/reset', headers: { ADMIN_KEY: 'anything' } })).statusCode).toBe(401);
   });
+  it('public demo reset is 404 unless DEMO_PUBLIC_RESET=1', async () => {
+    const off = await fixture(); expect((await off.app.inject({ method: 'POST', url: '/api/demo/reset' })).statusCode).toBe(404);
+    expect(readConfig({ DEMO_PUBLIC_RESET: 'true' }).demoPublicReset).toBe(false);
+    expect(readConfig({ DEMO_PUBLIC_RESET: '1' }).demoPublicReset).toBe(true);
+  });
+  it('public demo reset resets the seed, then holds a 30 s global cooldown and a 2 per minute IP limit', async () => {
+    let t = now; const on = await fixture({ config: { ...config, demoPublicReset: true }, now: () => t });
+    await on.app.inject({ method: 'POST', url: '/api/orders/WO-1042/commands', headers: on.headers('field'), payload: { command: 'observe', args: { asset: 'B-21', source: 'scan' }, expectedRevision: 1, idempotencyKey: 'pre-demo-reset' } });
+    expect((await on.app.inject('/api/orders/WO-1042')).json().revision).toBeGreaterThan(1);
+    const first = await on.app.inject({ method: 'POST', url: '/api/demo/reset' }); expect(first.statusCode).toBe(200); expect(first.json()).toEqual({ ok: true });
+    expect((await on.app.inject('/api/orders/WO-1042')).json().revision).toBe(1);
+    t += 10_000; const cooling = await on.app.inject({ method: 'POST', url: '/api/demo/reset' });
+    expect(cooling.statusCode).toBe(429); expect(cooling.json().error).toMatch(/Try again in 20 seconds/); expect(cooling.headers['retry-after']).toBe('20');
+    t += 25_000; const limited = await on.app.inject({ method: 'POST', url: '/api/demo/reset' }); expect(limited.statusCode).toBe(429); expect(limited.json().error).toMatch(/Too many requests/);
+  });
   it('SSE emits order and inventory after a command and replay emits no duplicate event', async () => {
     const { app, bus, headers } = await fixture(); const subscribed = vi.spyOn(bus, 'onOrderChange'); await app.ready();
     const stream = app.inject({ method: 'GET', url: '/api/stream' });

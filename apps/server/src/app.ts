@@ -45,6 +45,7 @@ export async function createApp(options: AppOptions) {
     if (error instanceof OrderNotFound) return reply.code(404).send({ error: 'Order not found.' });
     if (error instanceof z.ZodError) return reply.code(400).send({ error: 'Invalid request.' });
     const status = (error as { statusCode?: number }).statusCode;
+    if (status === 429) return reply.code(429).send({ error: 'Too many requests. Please wait a minute and try again.' });
     if (status && status >= 400 && status < 500) return reply.code(status).send({ error: status === 413 ? 'Evidence exceeds 1.5 MB.' : 'Invalid request.' });
     return reply.code(500).send({ error: 'Request failed.' });
   });
@@ -149,6 +150,22 @@ export async function createApp(options: AppOptions) {
   app.post('/api/agent/orders/:id/commands', async req => commandHandler(req, await enterpriseActor(req)));
   app.post('/api/admin/reset', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async req => {
     if (!admin(req)) throw new Unauthorized();
+    await repo.reset(new Date(now()).toISOString());
+    const inventory = await repo.getInventory();
+    for (const order of await repo.listOrders()) bus.emit({ order, inventory });
+    return { ok: true };
+  });
+  // Public "Start fresh" for the hosted demo. Same reset as the admin route. Off (404) unless DEMO_PUBLIC_RESET=1.
+  // Bounded two ways: 2 per minute per IP, and one reset per 30 s for everyone so a crowd cannot wipe a live run over and over.
+  const DEMO_RESET_COOLDOWN_MS = 30_000; let lastDemoReset = -Infinity;
+  app.post('/api/demo/reset', { config: { rateLimit: { max: 2, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    if (!config.demoPublicReset) return reply.code(404).send({ error: 'Not found.' });
+    const wait = lastDemoReset + DEMO_RESET_COOLDOWN_MS - now();
+    if (wait > 0) {
+      const seconds = Math.ceil(wait / 1000);
+      return reply.code(429).header('Retry-After', String(seconds)).send({ error: `The demo was just reset. Try again in ${seconds} seconds.` });
+    }
+    lastDemoReset = now();
     await repo.reset(new Date(now()).toISOString());
     const inventory = await repo.getInventory();
     for (const order of await repo.listOrders()) bus.emit({ order, inventory });
