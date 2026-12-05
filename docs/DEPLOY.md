@@ -148,3 +148,12 @@ These are estimates, not billing data. Set a budget alert at $10 (console: Billi
 - Cloud Run session affinity: https://docs.cloud.google.com/run/docs/configuring/session-affinity
 - Create a Gemini Enterprise app: https://docs.cloud.google.com/gemini/enterprise/docs/create-app
 - Pricing: https://cloud.google.com/run/pricing, https://cloud.google.com/vertex-ai/pricing, https://cloud.google.com/gemini-enterprise
+
+## Live deployment (5 Dec 2026)
+
+- Project `parallax-gemini-2612`, region `asia-south1`, billing on the Google Cloud free trial credit.
+- App: https://parallax-345817777316.asia-south1.run.app (health: `/api/health`).
+- Supervisor agent: Agent Engine `projects/345817777316/locations/us-central1/reasoningEngines/3725584374922477568`, Gemini calls pinned to `global`.
+- Gemini Enterprise: app `parallx_1796464016712` (free trial licence until 5 Jan 2027), agent "Parallax supervisor" registered, enabled and shared. Web app: https://vertexaisearch.cloud.google.com/home/cid/62e6063e-e784-4a5a-8462-3d8c5c4f5825
+- Gemini Enterprise asks the user to allow the custom agent on first use ("Confirmation is required to execute the agent"); click Allow in the web app.
+- "Use Google identity" for the whole project needs a Google Cloud Organization. This project belongs to a personal account with no organization, so the API returns FAILED_PRECONDITION; the licensed owner account can still use the app.
