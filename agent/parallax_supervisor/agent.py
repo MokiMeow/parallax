@@ -3,6 +3,7 @@
 import os
 
 from google.adk.agents import Agent
+from google.adk.models import Gemini
 
 from . import tools
 
@@ -39,9 +40,17 @@ supervisor to inspect the job. Never automatically repeat a write.
 
 # https://adk.dev/agents/llm-agents/ (Agent configuration and Python function tools)
 # Model: https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/guides/gemini-3-8-flash
+def model_for(name: str, location: str | None = None) -> Gemini:
+    """Gemini 3.8 models answer on Vertex only at the global location (us-central1
+    returns 404, checked 5 Dec 2026). Agent Engine sets its own region as the
+    default location, so the model client is pinned here explicitly."""
+    loc = location or os.environ.get("PARALLAX_MODEL_LOCATION", "global")
+    return Gemini(model=name, client_kwargs={"location": loc})
+
+
 root_agent = Agent(
     name="parallax_supervisor",
-    model=os.environ.get("PARALLAX_MODEL", "gemini-3.8-flash"),
+    model=model_for(os.environ.get("PARALLAX_MODEL", "gemini-3.8-flash")),
     description="Explain maintenance holds, review closure evidence, and prepare shift handovers.",
     instruction=INSTRUCTION,
     tools=[

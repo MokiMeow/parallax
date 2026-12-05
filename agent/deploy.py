@@ -41,10 +41,10 @@ def deploy(args: argparse.Namespace) -> str:
     import vertexai
     from vertexai import agent_engines
 
-    from parallax_supervisor.agent import root_agent
+    from parallax_supervisor.agent import model_for, root_agent
 
     # Avoid capturing a stale import-time model when --model is used.
-    root_agent.model = args.model
+    root_agent.model = model_for(args.model, args.model_location)
     # https://docs.cloud.google.com/python/docs/reference/vertexai/latest/vertexai.init
     vertexai.init(project=args.project, location=args.region, staging_bucket=args.staging_bucket)
     # https://docs.cloud.google.com/python/docs/reference/vertexai/latest/vertexai.agent_engines.AdkApp
@@ -76,6 +76,7 @@ def deploy(args: argparse.Namespace) -> str:
             env_vars={
                 "PARALLAX_URL": url,
                 "PARALLAX_MODEL": args.model,
+                "PARALLAX_MODEL_LOCATION": args.model_location,
                 "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
             },
             min_instances=0,
