@@ -6,7 +6,7 @@ const j = async (path, init = {}) => { const r = await fetch(base + path, init);
 const token = async (role, displayName) => (await j('/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role, displayName, crewCode: crew }) })).token;
 let rev = 1;
 const cmd = async (who, command, args = {}) => {
-  const headers = { 'content-type': 'application/json', ...(who === 'admin' ? { 'x-admin-key': admin } : { authorization: `Bearer ${who}` }) };
+  const headers = { 'content-type': 'application/json', ...(who === 'admin' ? { 'x-admin-key': admin } : { 'x-session-token': who }) };
   const r = await j('/api/orders/WO-1042/commands', { method: 'POST', headers, body: JSON.stringify({ command, args, expectedRevision: rev, idempotencyKey: crypto.randomUUID() }) });
   rev = r.order.revision;
   console.log(`${r.result.ok ? 'ok     ' : 'BLOCKED'} ${command.padEnd(20)} ${JSON.stringify(args).padEnd(40)} -> ${r.result.code} (rev ${rev}) ${r.result.message}`);
@@ -16,7 +16,7 @@ const evidence = async (who) => {
   // Smallest valid JPEG (1x1) for local tests.
   const b64 = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
   const buf = Buffer.concat([Buffer.from(b64, 'base64'), Buffer.from([0xff, 0xd9])]);
-  return j('/api/orders/WO-1042/evidence', { method: 'POST', headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${who}` }, body: buf });
+  return j('/api/orders/WO-1042/evidence', { method: 'POST', headers: { 'content-type': 'image/jpeg', 'x-session-token': who }, body: buf });
 };
 await j('/api/admin/reset', { method: 'POST', headers: { 'x-admin-key': admin } });
 const field = await token('field', 'Ravi'); const checker = await token('checker', 'Anjali'); const stores = await token('stores', 'Imran');

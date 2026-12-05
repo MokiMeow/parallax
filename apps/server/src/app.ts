@@ -48,7 +48,12 @@ export async function createApp(options: AppOptions) {
     if (status && status >= 400 && status < 500) return reply.code(status).send({ error: status === 413 ? 'Evidence exceeds 1.5 MB.' : 'Invalid request.' });
     return reply.code(500).send({ error: 'Request failed.' });
   });
+  // Session token travels in x-session-token. Cloud Run's front end checks any
+  // Authorization: Bearer header as a Google token and rejects ours, so the
+  // Authorization form is kept only for local runs and older clients.
   const bearer = (req: FastifyRequest) => {
+    const own = req.headers['x-session-token'];
+    if (typeof own === 'string' && own.length > 0 && own.length <= 8192) return own;
     const authorization = req.headers.authorization;
     if (!authorization?.startsWith('Bearer ') || authorization.length > 8192) throw new Unauthorized();
     return authorization.slice(7);
@@ -86,6 +91,7 @@ export async function createApp(options: AppOptions) {
   app.post('/api/session', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async req => ({ token: issueSession(sessionSchema.parse(req.body), config, now()) }));
   // Liveness for Cloud Run probes and the DEPLOY runbook. No state, no auth, no data.
   app.get('/healthz', async () => ({ ok: true }));
+  app.get('/api/health', async () => ({ ok: true })); // Cloud Run reserves /healthz on run.app URLs
   app.get('/api/orders', summaries);
   app.get('/api/orders/:id', getOrder);
   app.get('/api/orders/:id/transcript', async req => { webActor(req); await getOrder(req); return repo.listTranscript(idOf(req)); });

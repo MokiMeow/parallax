@@ -52,7 +52,7 @@ function jpegBytes(): Uint8Array<ArrayBuffer> {
   out[bin.length] = 0xff; out[bin.length + 1] = 0xd9; return out;
 }
 async function uploadEvidence(token: string): Promise<string> {
-  const r = await fetch(`/api/orders/${ORDER}/evidence`, { method: 'POST', headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${token}` }, body: jpegBytes() });
+  const r = await fetch(`/api/orders/${ORDER}/evidence`, { method: 'POST', headers: { 'content-type': 'image/jpeg', 'x-session-token': token }, body: jpegBytes() });
   const b = await r.json().catch(() => ({})) as { uri?: string; error?: string };
   if (!r.ok || !b.uri) throw new Error(b.error ?? `Evidence upload failed (${r.status})`);
   return b.uri;

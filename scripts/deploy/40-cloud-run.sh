@@ -27,7 +27,7 @@ if [ "$DRY_RUN" = "0" ]; then
   actual="$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT_ID" --format='value(status.url)')"
   echo "service url: $actual"
   [ "$actual" = "$URL" ] || echo "WARNING: URL differs from SERVICE_URL ($URL). Agent ID-token audience must equal SERVICE_URL; re-run with SERVICE_URL_OVERRIDE=$actual." >&2
-  curl -fsS "$actual/healthz"; echo
+  curl -fsS "$actual/api/health"; echo
 else
-  note "would then: curl -fsS ${URL}/healthz   (expects {\"ok\":true})"
+  note "would then: curl -fsS ${URL}/api/health   (expects {\"ok\":true})"
 fi

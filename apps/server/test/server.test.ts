@@ -32,7 +32,7 @@ async function fixture(options: Partial<Parameters<typeof createApp>[0]> = {}) {
   const repo = options.repo ?? new MemoryRepo(); const bus = options.bus ?? new OrderBus(); const logs: Record<string, string | number | boolean>[] = [];
   const app = await createApp({ config, repo, bus, now: () => now, log: line => logs.push(line), ...options }); apps.push(app);
   const token = (role: 'field' | 'checker' | 'stores') => issueSession({ role, displayName: role, crewCode: config.crewCode }, config, now);
-  const headers = (role: 'field' | 'checker' | 'stores') => ({ authorization: `Bearer ${token(role)}` });
+  const headers = (role: 'field' | 'checker' | 'stores') => ({ 'x-session-token': token(role) });
   return { app, repo, bus, logs, token, headers };
 }
 afterEach(async () => { for (const app of apps.splice(0)) await app.close(); });
@@ -188,7 +188,7 @@ describe('Fastify API with MemoryRepo', () => {
     const failed = await app.inject('/api/orders/WO-1042'); expect(failed.statusCode).toBe(500); expect(failed.body).toBe('{"error":"Request failed."}');
     const tokenHeaders = headers('field'); await app.inject({ method: 'POST', url: '/api/orders/WO-1042/commands', headers: tokenHeaders, payload: { command: 'hold', args: { reason: 'private note' }, expectedRevision: 1, idempotencyKey: 'do-not-log-this-key' } });
     expect(logs[0]).toMatchObject({ severity: 'INFO', event: 'command', orderId: 'WO-1042', command: 'hold', ok: true, code: 'OK', revisionBefore: 1, revisionAfter: 1 });
-    expect(JSON.stringify(logs)).not.toContain('private note'); expect(JSON.stringify(logs)).not.toContain('do-not-log-this-key'); expect(JSON.stringify(logs)).not.toContain(tokenHeaders.authorization);
+    expect(JSON.stringify(logs)).not.toContain('private note'); expect(JSON.stringify(logs)).not.toContain('do-not-log-this-key'); expect(JSON.stringify(logs)).not.toContain(tokenHeaders['x-session-token']);
     expect(failed.headers['x-content-type-options']).toBe('nosniff');
   });
   it('serves built web static files and SPA fallback while API unknowns remain 404', async () => {
@@ -251,5 +251,20 @@ describe('environment and Cloud Storage integration', () => {
     expect(bucket).toHaveBeenCalledWith('synthetic-bucket'); expect(file.mock.calls[0]?.[0]).toMatch(/^evidence\/WO-1042\/[\w-]+\.jpg$/);
     expect(save).toHaveBeenCalledWith(bytes, { resumable: false, contentType: 'image/jpeg' }); expect(getSignedUrl).toHaveBeenCalledWith({ version: 'v4', action: 'read', expires: now+900000 });
     expect(location).toMatchObject({ uri: expect.stringMatching(/^gs:\/\/synthetic-bucket\/evidence\/WO-1042\//), url: 'https://storage.example.test/signed' });
+  });
+});
+
+describe('session header (Cloud Run)', () => {
+  it('accepts x-session-token and still accepts Authorization: Bearer for local clients', async () => {
+    const { app, token } = await fixture();
+    const post = (headers: Record<string, string>) => app.inject({ method: 'POST', url: '/api/orders/WO-1042/commands', headers: { 'content-type': 'application/json', ...headers }, payload: { command: 'observe', args: { asset: 'B-12', source: 'scan' }, expectedRevision: 1, idempotencyKey: crypto.randomUUID() } });
+    expect((await post({ 'x-session-token': token('field') })).statusCode).not.toBe(401);
+    expect((await post({ authorization: `Bearer ${token('field')}` })).statusCode).not.toBe(401);
+    expect((await post({ 'x-session-token': 'not-a-token' })).statusCode).toBe(401);
+    expect((await post({})).statusCode).toBe(401);
+  });
+  it('serves /api/health because Cloud Run reserves /healthz', async () => {
+    const { app } = await fixture();
+    expect((await app.inject({ url: '/api/health' })).json()).toEqual({ ok: true });
   });
 });

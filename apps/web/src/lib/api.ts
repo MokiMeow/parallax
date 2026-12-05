@@ -48,7 +48,7 @@ export const getMetrics = async () => json<Record<string, unknown>>(await fetch(
 
 export async function sendCommand(orderId: string, command: string, args: Record<string, unknown>, expectedRevision: number, auth: { token?: string; adminKey?: string }): Promise<{ result: Result; order: WorkOrder }> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (auth.adminKey) headers['x-admin-key'] = auth.adminKey; else if (auth.token) headers.authorization = `Bearer ${auth.token}`;
+  if (auth.adminKey) headers['x-admin-key'] = auth.adminKey; else if (auth.token) headers['x-session-token'] = auth.token;
   return json(await fetch(`/api/orders/${encodeURIComponent(orderId)}/commands`, { method: 'POST', headers, body: JSON.stringify({ command, args, expectedRevision, idempotencyKey: crypto.randomUUID() }) }));
 }
 
@@ -60,7 +60,7 @@ export async function resetDemo(adminKey: string): Promise<void> {
 export interface Utterance { id: string; orderId: string; role: string; actor: string; speaker: 'person' | 'gemini'; text: string; lang?: string; at: string; toolCallId?: string }
 export async function getTranscript(orderId: string, auth: { token?: string; adminKey?: string }): Promise<Utterance[]> {
   const headers: Record<string, string> = {};
-  if (auth.adminKey) headers['x-admin-key'] = auth.adminKey; else if (auth.token) headers.authorization = `Bearer ${auth.token}`;
+  if (auth.adminKey) headers['x-admin-key'] = auth.adminKey; else if (auth.token) headers['x-session-token'] = auth.token;
   return json<Utterance[]>(await fetch(`/api/orders/${encodeURIComponent(orderId)}/transcript`, { headers }));
 }
 /** One shared /api/stream per page. Browsers allow 6 connections per host, so a stream per component would
