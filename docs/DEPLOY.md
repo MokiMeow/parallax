@@ -40,7 +40,7 @@ Server configuration, as read from `apps/server/src/config.ts` and `live/relay.t
 | `EVIDENCE_BUCKET` | 40 | without it photos stay in memory and vanish on restart |
 | `SESSION_SECRET`, `CREW_CODE` | 20 (secrets) | server refuses to start in production without both |
 | `ADMIN_KEY` | 20 (secret) | demo admin and supervisor web actions, reset route |
-| `LIVE_BACKEND`, `LIVE_LOCATION` | 40 | `vertex` plus `us-central1`, or `apikey` |
+| `LIVE_BACKEND`, `LIVE_LOCATION` | 40 | `vertex` plus `global` (Gemini 3.8 models answer only at the global location; us-central1 returns 404, checked 5 Dec 2026), or `apikey` |
 | `GEMINI_API_KEY` | 20 (secret, only for `apikey`) | |
 | `SERVICE_URL` | 40 | exact ID-token audience, `https://SERVICE-PROJECT_NUMBER.REGION.run.app` |
 | `AGENT_SA_EMAIL` | 40 | `parallax-agent@PROJECT_ID.iam.gserviceaccount.com` |
