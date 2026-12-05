@@ -58,6 +58,11 @@ export const parseReply = (v: unknown): ReplyLang => (REPLY_LANGS as readonly un
 
 /** Which language Gemini answers in. Auto follows the person; a fixed choice works like a translator. */
 export function languageRule(reply: ReplyLang): string {
+  return `${languageChoice(reply)} ${EQUIPMENT_WORDS}`;
+}
+/** An asset is plant equipment: the everyday word for asset in Indian languages means property or wealth. */
+const EQUIPMENT_WORDS = 'Call an asset equipment or machine, never property: उपकरण in Hindi (not संपत्ति), ಸಾಧನ in Kannada (never ಆಸ್ತಿ), சாதனம் in Tamil (never சொத்து), పరికరం in Telugu (never ఆస్తి).';
+function languageChoice(reply: ReplyLang): string {
   if (reply !== 'auto') {
     const name = REPLY_NAME[reply];
     return `Always reply in ${name}, whatever language the person speaks (they may use English, Hindi, Kannada, Tamil, Telugu or a mix); understand them and answer in ${name}. Tool "say" texts are in English: say them in ${name}.`;

@@ -79,6 +79,7 @@ describe('reply language', () => {
     expect(languageRule('auto')).toMatch(/in English, reply in plain English/);
     expect(languageRule('kn')).toMatch(/Always reply in Kannada/);
     expect(languageRule('te')).toMatch(/Always reply in Telugu/);
+    expect(languageRule('kn')).toMatch(/never ಆಸ್ತಿ/);
   });
   it('rejects unknown values', () => {
     expect(parseReply('te')).toBe('te');
