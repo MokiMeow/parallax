@@ -121,7 +121,7 @@ function PartnerCard({ order, onOrder }: { order: WorkOrder | undefined; onOrder
       </div>
 
       <ol className="pt-log" aria-live="polite" aria-label="Anjali's messages">
-        {visible.length === 0 && !typing ? <li className="pt-empty muted">{real ? 'Waiting.' : mode === 'auto' ? 'Anjali starts once you report a tag.' : 'Choose what Anjali does.'}</li> : null}
+        {visible.length === 0 && !typing ? <li className="pt-empty muted">{real ? 'Waiting.' : confirmed ? 'Anjali has read the tag and confirmed.' : demoReading ? `Anjali has read the tag: ${demoReading.asset}.` : mode === 'auto' ? 'Anjali starts once you report a tag.' : 'Choose what Anjali does.'}</li> : null}
         {visible.map(l => (
           <li key={l.id} className="pt-msg">
             <div className="pt-bub"><span><b>Anjali:</b> {l.text}</span><time className="pt-time mono faint">{l.at}</time></div>
