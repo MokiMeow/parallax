@@ -1,3 +1,4 @@
+import { getReply, type ReplyLang } from './reply';
 import type { Result, WorkOrder } from './api';
 
 export type LiveEvent =
@@ -59,7 +60,7 @@ export class LiveClient {
     this.playNode.port.onmessage = (e: MessageEvent<{ level: number; playing: boolean }>) => this.h.onLevels(this.micLevel, e.data.level, e.data.playing);
 
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/live?token=${encodeURIComponent(token)}&order=${encodeURIComponent(orderId)}`);
+    const ws = new WebSocket(`${proto}://${location.host}/live?token=${encodeURIComponent(token)}&order=${encodeURIComponent(orderId)}&reply=${getReply()}`);
     ws.binaryType = 'arraybuffer';
     this.ws = ws;
     ws.onmessage = ev => {
@@ -90,6 +91,7 @@ export class LiveClient {
   }
 
   scan(asset: string): void { this.ws?.send(JSON.stringify({ t: 'scan', asset })); }
+  setReply(lang: ReplyLang): void { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ t: 'reply', lang })); }
   say(text: string): void { this.ws?.send(JSON.stringify({ t: 'text', text })); }
 
   stop(): void {

@@ -72,3 +72,21 @@ describe('common mishearings of stop words', () => {
     expect(findStopWord('rugo B-12 hai', true)).toBeUndefined();
   });
 });
+
+import { languageRule, parseReply } from '../src/live/relay.js';
+describe('reply language', () => {
+  it('auto keeps English replies in English and a fixed choice translates', () => {
+    expect(languageRule('auto')).toMatch(/in English, reply in plain English/);
+    expect(languageRule('kn')).toMatch(/Always reply in Kannada/);
+    expect(languageRule('te')).toMatch(/Always reply in Telugu/);
+  });
+  it('rejects unknown values', () => {
+    expect(parseReply('te')).toBe('te');
+    expect(parseReply('fr')).toBe('auto');
+    expect(parseReply(null)).toBe('auto');
+  });
+  it('treats Telugu stop words as a stop', () => {
+    expect(findStopWord('Aapu aapu', false)).toBe('aapu');
+    expect(findStopWord('ఆపు', true)).toBe('ఆపు');
+  });
+});

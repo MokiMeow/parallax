@@ -3,11 +3,11 @@ import { ThinkingLevel } from '@google/genai';
 import { isVerified, statusOf, type WorkOrder } from '@parallax/core';
 import { bounded, firstAvailable, modelChain, type ModelClient } from './model.js';
 
-export const LANGUAGES = ['en', 'hi', 'kn', 'ta'] as const;
+export const LANGUAGES = ['en', 'hi', 'kn', 'ta', 'te'] as const;
 export type Language = (typeof LANGUAGES)[number];
 /** An asset here is plant equipment; the plain word for 'asset' in Kannada (ಆಸ್ತಿ) means property or wealth. */
-const ASSET_WORD: Record<Language, string> = { en: '', hi: ' Call an asset उपकरण (equipment), not संपत्ति.', kn: ' Call an asset ಸಾಧನ (equipment), never ಆಸ್ತಿ.', ta: ' Call an asset சாதனம் (equipment), never சொத்து.' };
-export const LANG_NAME: Record<Language, string> = { en: 'English', hi: 'Hindi', kn: 'Kannada', ta: 'Tamil' };
+const ASSET_WORD: Record<Language, string> = { en: '', hi: ' Call an asset उपकरण (equipment), not संपत्ति.', kn: ' Call an asset ಸಾಧನ (equipment), never ಆಸ್ತಿ.', ta: ' Call an asset சாதனம் (equipment), never சொத்து.', te: ' Call an asset పరికరం (equipment), never ఆస్తి.' };
+export const LANG_NAME: Record<Language, string> = { en: 'English', hi: 'Hindi', kn: 'Kannada', ta: 'Tamil', te: 'Telugu' };
 /** One limit for the note writer (summaryIsGrounded) and the speech route. */
 export const MAX_NOTE_CHARS = 2000;
 export const MAX_TTS_IN_FLIGHT = 2;
@@ -37,10 +37,11 @@ export function createSummaryGenerator(client: ModelClient, model = process.env.
     }), 15000) };
 }
 
-const NONE: Record<Language, string> = { en: 'No work orders in this shift.', hi: 'इस पाली में कोई कार्य आदेश नहीं है।', kn: 'ಈ ಪಾಳಿಯಲ್ಲಿ ಕೆಲಸದ ಆದೇಶಗಳಿಲ್ಲ.', ta: 'இந்த ஷிஃப்டில் வேலை உத்தரவுகள் இல்லை.' };
+const NONE: Record<Language, string> = { en: 'No work orders in this shift.', hi: 'इस पाली में कोई कार्य आदेश नहीं है।', kn: 'ಈ ಪಾಳಿಯಲ್ಲಿ ಕೆಲಸದ ಆದೇಶಗಳಿಲ್ಲ.', ta: 'இந்த ஷிஃப்டில் வேலை உத்தரவுகள் இல்லை.', te: 'ఈ షిఫ్ట్‌లో పని ఆదేశాలు లేవు.' };
 const MORE: Record<Language, (n: number) => string> = {
   en: n => `${n} more work orders on the board.`, hi: n => `और ${n} कार्य आदेश बोर्ड पर।`,
   kn: n => `ಇನ್ನೂ ${n} ಕೆಲಸದ ಆದೇಶಗಳು ಬೋರ್ಡ್‌ನಲ್ಲಿ ಇವೆ.`, ta: n => `மேலும் ${n} வேலை உத்தரவுகள் போர்டில் உள்ளன.`,
+  te: n => `బోర్డుపై మరో ${n} పని ఆదేశాలు ఉన్నాయి.`,
 };
 export function templateSummary(facts: HandoverFacts, lang: Language): string {
   if (!facts.length) return NONE[lang];
@@ -48,6 +49,7 @@ export function templateSummary(facts: HandoverFacts, lang: Language): string {
     const blocks = Object.values(o.blocks).reduce((a, b) => a + b, 0);
     if (lang === 'hi') return `${o.id}: स्थिति ${o.status}; सत्यापित एसेट ${o.verifiedAsset ?? 'अभी नहीं'}; पुर्जा ${o.part.reserved?.sku ?? o.part.approved} (${o.part.reserved?.state ?? 'अनारक्षित'}). ${o.holds.map(h => `रोक ${h.code}; अगला कदम: ${h.nextStep}`).join(' ')}${o.closureReceipt ? ` रसीद ${o.closureReceipt}.` : ''} अवरुद्ध अनुरोध: ${blocks}.`;
     if (lang === 'kn') return `${o.id}: ಸ್ಥಿತಿ ${o.status}; ಪರಿಶೀಲಿತ ಸಾಧನ ${o.verifiedAsset ?? 'ಇನ್ನೂ ಇಲ್ಲ'}; ಬಿಡಿಭಾಗ ${o.part.reserved?.sku ?? o.part.approved} (${o.part.reserved?.state ?? 'ಕಾಯ್ದಿರಿಸಿಲ್ಲ'}). ${o.holds.map(h => `ತಡೆ ${h.code}; ಮುಂದಿನ ಹಂತ: ${h.nextStep}`).join(' ')}${o.closureReceipt ? ` ರಸೀದಿ ${o.closureReceipt}.` : ''} ನಿರ್ಬಂಧಿತ ವಿನಂತಿಗಳು: ${blocks}.`;
+    if (lang === 'te') return `${o.id}: స్థితి ${o.status}; ధృవీకరించిన పరికరం ${o.verifiedAsset ?? 'ఇంకా లేదు'}; విడిభాగం ${o.part.reserved?.sku ?? o.part.approved} (${o.part.reserved?.state ?? 'కేటాయించలేదు'}). ${o.holds.map(h => `నిలిపివేత ${h.code}; తదుపరి దశ: ${h.nextStep}`).join(' ')}${o.closureReceipt ? ` రసీదు ${o.closureReceipt}.` : ''} నిరోధించిన అభ్యర్థనలు: ${blocks}.`;
     if (lang === 'ta') return `${o.id}: நிலை ${o.status}; சரிபார்க்கப்பட்ட சாதனம் ${o.verifiedAsset ?? 'இன்னும் இல்லை'}; உதிரி பாகம் ${o.part.reserved?.sku ?? o.part.approved} (${o.part.reserved?.state ?? 'ஒதுக்கப்படவில்லை'}). ${o.holds.map(h => `நிறுத்திவைப்பு ${h.code}; அடுத்த படி: ${h.nextStep}`).join(' ')}${o.closureReceipt ? ` ரசீது ${o.closureReceipt}.` : ''} தடுக்கப்பட்ட கோரிக்கைகள்: ${blocks}.`;
     return `${o.id}: ${o.status}; verified asset ${o.verifiedAsset ?? 'pending'}; part ${o.part.reserved?.sku ?? o.part.approved} (${o.part.reserved?.state ?? 'not reserved'}). ${o.holds.map(h => `Hold ${h.code}; next: ${h.nextStep}`).join(' ')}${o.closureReceipt ? ` Receipt ${o.closureReceipt}.` : ''} Blocks: ${blocks}.`;
   });

@@ -582,3 +582,12 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .try-page { padding-top: 22px; }
 }
 @media (min-width: 901px) { .try-qr-row { flex-direction: column; align-items: flex-start; gap: 8px; } }
+
+/* Reply language picker (Gemini Live) */
+.reply-pick { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); font-size: 12.5px; cursor: pointer; max-width: 100%; }
+.reply-pick:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(43, 107, 255, .15); }
+.reply-pick-k { white-space: nowrap; }
+.reply-pick select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--display); padding: 0 18px 0 2px; cursor: pointer; min-width: 0; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 8px center, right 4px center; background-size: 4px 4px; background-repeat: no-repeat; }
+.reply-pick select:focus { outline: none; }
+.reply-pick.compact { height: 26px; font-size: 12px; padding-left: 8px; }

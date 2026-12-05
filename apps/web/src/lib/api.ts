@@ -90,8 +90,8 @@ export function evidenceUrl(uri: string): string {
   return `/api/evidence/${id}`;
 }
 
-export type Lang = 'en' | 'hi' | 'kn' | 'ta';
-export const LANGS: { id: Lang; label: string }[] = [{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिन्दी' }, { id: 'kn', label: 'ಕನ್ನಡ' }, { id: 'ta', label: 'தமிழ்' }];
+export type Lang = 'en' | 'hi' | 'kn' | 'ta' | 'te';
+export const LANGS: { id: Lang; label: string }[] = [{ id: 'en', label: 'English' }, { id: 'hi', label: 'हिन्दी' }, { id: 'kn', label: 'ಕನ್ನಡ' }, { id: 'ta', label: 'தமிழ்' }, { id: 'te', label: 'తెలుగు' }];
 export interface HandoverNote { text: string; lang: Lang; model: string; generatedAt: string }
 
 /** POST /api/handover/summary. Errors carry a plain sentence for the UI. */

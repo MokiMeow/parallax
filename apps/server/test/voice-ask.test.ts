@@ -144,15 +144,15 @@ describe('ask_record', () => {
 
 describe('Kannada and Tamil handover templates', () => {
   it('has kn and ta templates that keep IDs and stay grounded', async () => {
-    expect(LANGUAGES).toEqual(['en', 'hi', 'kn', 'ta']);
+    expect(LANGUAGES).toEqual(['en', 'hi', 'kn', 'ta', 'te']);
     const facts = handoverFacts(await new MemoryRepo().listOrders());
-    expect(templateSummary(facts, 'kn')).toContain('ಸ್ಥಿತಿ'); expect(templateSummary(facts, 'ta')).toContain('நிலை');
-    for (const l of ['kn', 'ta'] as const) { const t = templateSummary(facts, l); expect(t).toContain('WO-1042'); expect(summaryIsGrounded(t, facts)).toBe(true); }
+    expect(templateSummary(facts, 'kn')).toContain('ಸ್ಥಿತಿ'); expect(templateSummary(facts, 'ta')).toContain('நிலை'); expect(templateSummary(facts, 'te')).toContain('స్థితి');
+    for (const l of ['kn', 'ta', 'te'] as const) { const t = templateSummary(facts, l); expect(t).toContain('WO-1042'); expect(summaryIsGrounded(t, facts)).toBe(true); }
     expect(templateSummary([], 'kn')).not.toBe(templateSummary([], 'en'));
   });
   it('the summary route accepts kn and ta and rejects others', async () => {
     const app = await createApp({ repo: new MemoryRepo(), config, log: () => undefined }); apps.push(app);
-    for (const lang of ['kn', 'ta']) expect((await app.inject({ method: 'POST', url: '/api/handover/summary', payload: { lang } })).json()).toMatchObject({ lang, model: 'template' });
+    for (const lang of ['kn', 'ta', 'te']) expect((await app.inject({ method: 'POST', url: '/api/handover/summary', payload: { lang } })).json()).toMatchObject({ lang, model: 'template' });
     expect((await app.inject({ method: 'POST', url: '/api/handover/summary', payload: { lang: 'fr' } })).statusCode).toBe(400);
   });
 });

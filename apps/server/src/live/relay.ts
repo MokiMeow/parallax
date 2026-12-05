@@ -51,14 +51,30 @@ export function orderBrief(o: WorkOrder): string {
     `Review: ${o.review?.state ?? 'not submitted'}. Active holds: ${holds}.`;
 }
 
-function systemInstruction(role: Role, actor: Actor, o: WorkOrder): string {
+export const REPLY_LANGS = ['auto', 'en', 'hi', 'kn', 'ta', 'te'] as const;
+export type ReplyLang = (typeof REPLY_LANGS)[number];
+const REPLY_NAME: Record<Exclude<ReplyLang, 'auto'>, string> = { en: 'English', hi: 'Hindi', kn: 'Kannada', ta: 'Tamil', te: 'Telugu' };
+export const parseReply = (v: unknown): ReplyLang => (REPLY_LANGS as readonly unknown[]).includes(v) ? v as ReplyLang : 'auto';
+
+/** Which language Gemini answers in. Auto follows the person; a fixed choice works like a translator. */
+export function languageRule(reply: ReplyLang): string {
+  if (reply !== 'auto') {
+    const name = REPLY_NAME[reply];
+    return `Always reply in ${name}, whatever language the person speaks (they may use English, Hindi, Kannada, Tamil, Telugu or a mix); understand them and answer in ${name}. Tool "say" texts are in English: say them in ${name}.`;
+  }
+  return 'Reply in the language of the LATEST sentence the person said. If that sentence is in English, reply in plain English (no Hindi or Hinglish). Use another language only when most of the sentence is in it. ' +
+    'Judge by the words, not the script: ruko, kaam, karo, nahi, haan are Hindi; nillisi, maadi, beda, ide are Kannada; niruthu, venam, irukku are Tamil; aapu, cheyyi, ledu, undi are Telugu. ' +
+    'Tool "say" texts are in English: say them in the reply language.';
+}
+
+function systemInstruction(role: Role, actor: Actor, o: WorkOrder, reply: ReplyLang = 'auto'): string {
   const common = [
     `You are Parallax, a voice assistant on a noisy maintenance floor at an Indian plant. You are talking to the ${ROLE_LABEL[role]}, ${actor.displayName}.`,
     'Sound like a calm, friendly senior colleague standing next to them: natural pace, warm tone, contractions, no lists or announcements. Only slow down for IDs.',
-    'Reply in the language the person uses: English, Hindi, Kannada, Tamil, or a mix such as Hinglish. Keep IDs and numbers one character at a time in every language. Keep every reply to one or two short sentences. Speak IDs clearly, letter and digits separately ("B one two").',
+    'Keep IDs and numbers one character at a time in every language. Keep every reply to one or two short sentences. Speak IDs clearly, letter and digits separately ("B one two").',
+    languageRule(reply),
     'You only PROPOSE actions through tools. The Parallax backend checks every proposal against the work order and decides. Never say an action happened unless the tool result has ok true. After each tool result, say its "say" text naturally in the person\'s language.',
-    'Match the language of the LATEST sentence the person said, even if earlier sentences were in English. Judge the language by the words, not the script: Hindi written in English letters (ruko, roko, kaam, haan, nahi, karo, hai) is Hindi, so answer in Hindi or Hinglish; nillisi, nillu, beda, maadi mean Kannada; niruthu, nillu, venam mean Tamil. Tool "say" texts are in English: always translate them into the language the person is speaking.',
-    'If the person says stop, ruko, roko, nillisi or niruthu, Parallax has already put the job on hold; confirm it in one short sentence.',
+    'If the person says stop, ruko, roko, nillisi, niruthu or aapu, Parallax has already put the job on hold; confirm it in one short sentence.',
     'Messages that start with [Order update] come from the system, not the person. If the update affects this person, tell them in one short sentence; otherwise stay quiet.',
     'If the person corrects themselves ("nahi", "ruko", "sorry", "I mean", "galat"), use the corrected value.',
     `Current state: ${orderBrief(o)}`,
@@ -82,7 +98,7 @@ function systemInstruction(role: Role, actor: Actor, o: WorkOrder): string {
 interface LiveSession {
   id: string; role: Role; actor: Actor; orderId: string; ws: WebSocket; gemini?: Session; seenRevision: number;
   lastVoiceAt: number; turnTranscript: string; lastUserTurn: string; lastFrame?: Buffer; modelTurnStarted: boolean; closed: boolean;
-  pending: Promise<void>; visionCalls: number; userBuf: string; modelBuf: string;
+  pending: Promise<void>; visionCalls: number; userBuf: string; modelBuf: string; reply: ReplyLang;
   resumeHandle?: string; reconnectAttempts: number; reconnecting: boolean; upstreamGen: number;
   stopFired: boolean; lastStopAt: number; totalReconnects: number; upSince: number; closeDuringReconnect?: { code?: number; reason?: string }; inflight: number; drainWaiters: (() => void)[]; goAwayPending: boolean;
 }
@@ -112,17 +128,18 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     let actor: Actor;
     try { actor = deps.verify(url.searchParams.get('token') ?? ''); } catch { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
     const orderId = url.searchParams.get('order') ?? '';
-    wss.handleUpgrade(req, socket, head, ws => { void open(ws, actor, orderId); });
+    const reply = parseReply(url.searchParams.get('reply'));
+    wss.handleUpgrade(req, socket, head, ws => { void open(ws, actor, orderId, reply); });
   });
 
   const send = (s: LiveSession, msg: Record<string, unknown>) => { if (s.ws.readyState === s.ws.OPEN) s.ws.send(JSON.stringify(msg)); };
 
-  async function open(ws: WebSocket, actorIn: Actor, orderId: string): Promise<void> {
+  async function open(ws: WebSocket, actorIn: Actor, orderId: string, reply: ReplyLang = 'auto'): Promise<void> {
     const order = await deps.repo.getOrder(orderId).catch(() => undefined);
     if (!order) { ws.send(JSON.stringify({ t: 'error', message: 'Order not found.' })); ws.close(); return; }
     const id = randomUUID();
     const actor: Actor = { ...actorIn, sessionId: id, via: 'live' };
-    const s: LiveSession = { id, role: actor.role, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', lastUserTurn: '', modelTurnStarted: false, closed: false, pending: Promise.resolve(), visionCalls: 0, userBuf: '', modelBuf: '', reconnectAttempts: 0, reconnecting: false, upstreamGen: 0, stopFired: false, lastStopAt: 0, totalReconnects: 0, upSince: 0, inflight: 0, drainWaiters: [], goAwayPending: false };
+    const s: LiveSession = { id, role: actor.role, reply, actor, orderId, ws, seenRevision: order.revision, lastVoiceAt: 0, turnTranscript: '', lastUserTurn: '', modelTurnStarted: false, closed: false, pending: Promise.resolve(), visionCalls: 0, userBuf: '', modelBuf: '', reconnectAttempts: 0, reconnecting: false, upstreamGen: 0, stopFired: false, lastStopAt: 0, totalReconnects: 0, upSince: 0, inflight: 0, drainWaiters: [], goAwayPending: false };
     sessions.add(s);
     stats.session();
     ws.on('close', () => { void flushUser(s).then(() => flushModel(s)); s.closed = true; sessions.delete(s); try { s.gemini?.close(); } catch { /* already closed */ } });
@@ -146,7 +163,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       model: deps.config.model,
       config: {
         responseModalities: [Modality.AUDIO],
-        systemInstruction: systemInstruction(s.role, s.actor, order),
+        systemInstruction: systemInstruction(s.role, s.actor, order, s.reply),
         tools: [{ functionDeclarations: toolsFor(s.role) }],
         inputAudioTranscription: {},
         outputAudioTranscription: {},
@@ -241,7 +258,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       s.gemini?.sendRealtimeInput({ audio: { data: buf.toString('base64'), mimeType: 'audio/pcm;rate=16000' } });
       return;
     }
-    let msg: { t?: string; jpeg?: string; asset?: string; text?: string };
+    let msg: { t?: string; jpeg?: string; asset?: string; text?: string; lang?: string };
     try { msg = JSON.parse(String(data)); } catch { return; }
     if (msg.t === 'frame' && typeof msg.jpeg === 'string' && msg.jpeg.length < 1_400_000) {
       s.lastFrame = Buffer.from(msg.jpeg, 'base64');
@@ -250,6 +267,10 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       // Scan fallback: a deterministic read of the label, no model involved.
       void runCommand(s, 'scan', { command: 'observe', args: { asset: msg.asset.toUpperCase().slice(0, 12), source: 'scan' } }, `scan:${randomUUID()}`, undefined)
         .then(r => { s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: `[Order update] The worker scanned label ${msg.asset}. Backend result: ${r.message}` }] }], turnComplete: true }); });
+    } else if (msg.t === 'reply') {
+      // Reply language changed mid-session: tell Gemini and keep it for a resumed session.
+      s.reply = parseReply(msg.lang);
+      s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: `[Settings] ${languageRule(s.reply)} Say in one short sentence, in that language, that you will reply this way from now on.` }] }], turnComplete: true });
     } else if (msg.t === 'text' && typeof msg.text === 'string') {
       // Typed words are the worker's own words: they count for the second-ear check like a transcript.
       const typed = msg.text.slice(0, 500);
@@ -380,7 +401,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     const clean = cleanText(text).slice(0, 1000);
     if (!clean) return;
     const u: Utterance = { id: randomUUID(), orderId: s.orderId, role: s.role, actor: speaker === 'gemini' ? 'Parallax' : cleanName(s.actor.displayName), speaker, text: clean,
-      ...(/[ऀ-ॿ]/.test(clean) ? { lang: 'hi' } : /[ಀ-೿]/.test(clean) ? { lang: 'kn' } : /[஀-௿]/.test(clean) ? { lang: 'ta' } : {}), at: new Date().toISOString(), ...(toolCallId ? { toolCallId } : {}) };
+      ...(/[ऀ-ॿ]/.test(clean) ? { lang: 'hi' } : /[ಀ-೿]/.test(clean) ? { lang: 'kn' } : /[஀-௿]/.test(clean) ? { lang: 'ta' } : /[ఀ-౿]/.test(clean) ? { lang: 'te' } : {}), at: new Date().toISOString(), ...(toolCallId ? { toolCallId } : {}) };
     try {
       await deps.repo.appendUtterance(u);
       deps.bus.emitTranscript(u);
