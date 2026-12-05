@@ -4,6 +4,7 @@ import os
 
 from google.adk.agents import Agent
 from google.adk.models import Gemini
+from google.genai import types
 
 from . import tools
 
@@ -56,7 +57,11 @@ def model_for(name: str, location: str | None = None, project: str | None = None
     )
     if project:
         kwargs.update(vertexai=True, project=project)
-    return Gemini(model=name, client_kwargs=kwargs)
+    # Right after a billing upgrade Vertex answers 403 "eligible paid billing
+    # account" for some requests while the change spreads; refused calls are
+    # not billed, so retry them along with rate limits and overloads.
+    retry = types.HttpRetryOptions(attempts=5, http_status_codes=[403, 429, 503])
+    return Gemini(model=name, client_kwargs=kwargs, retry_options=retry)
 
 
 root_agent = Agent(
