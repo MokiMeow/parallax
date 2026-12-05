@@ -1,51 +1,64 @@
-# Parallax demo video (target 1:50, hard cap 2:00)
+# Parallax film: "Two views. One truth." (1:55, hard cap 2:00)
 
-One idea carries the whole film: **two people, one pump, two different answers, and the system catches it before anyone opens the wrong machine.** Everything else is proof.
+## The idea
 
-## How it is recorded
+Parallax is the effect where one object looks different from two positions. That is the product: two people look at the same job and see different things. The film is built on that one visual idea, and on one promise Google itself had to learn: **show it real.** Google's 2023 "Hands-on with Gemini" video was criticised for being edited (voice dubbed in, latency cut); Project Astra answered with demos "captured in a single take, in real time". Our core scene does the same, and says so on screen.
 
-| Part | Tool | Why |
-|---|---|---|
-| Phone screen + phone audio | scrcpy (mirrors the Android phone to the laptop, with audio) captured by OBS | Phone and board in one frame, one take, perfectly in sync. Gemini's real voice is recorded clean, not through a mic. |
-| Laptop screens (board, /demo, Gemini Enterprise) | OBS, 1920 x 1080, 60 fps | Smooth motion; one canvas with the phone on the left and the board on the right. |
-| Voice-over | Your own voice, recorded on a phone in a quiet room (or a closet with clothes), read from this script | Real person, real accent: judges trust it more than a synthetic narrator. Gemini's live replies stay as they are. |
-| Edit | DaVinci Resolve (free) or CapCut | Cuts, zoom-ins, burned-in captions, low music bed ducked under speech. |
-| Music | YouTube Audio Library track (free licence), very low, only intro and outro | Never over Gemini or the voice-over. |
+Three textures, used in this order and never mixed inside a shot:
 
-Live takes use the deployed site: https://parallax-345817777316.asia-south1.run.app. Press Start fresh on `/try` before every take. Open the field page in a fresh browser tab so Anjali does her scripted misread.
+1. **Real world**: a real Indian site (a building's pump room, a terrace water motor or a sump), handheld, natural light, real sound. Two real people, two phones, a printed tag taped to a real pump.
+2. **Crafted explainer**: an anatomy-style isometric model (Remotion), dark studio, thin lines of light. It shows what no camera can: two separate conversations meeting on one record, and a rules gate between Gemini and the record.
+3. **Real product**: unedited screen and phone captures, framed cleanly inside device frames, with a running timecode. Never redrawn, never sped up.
 
-**Voice-over length:** about 1 minute 25 seconds of narration (about 210 words at a calm pace), leaving room for Gemini's own voice in the live shots.
+## Characters
+
+- **Ravi**, field technician (you).
+- **Anjali**, checker (a friend; if nobody is free, the demo partner plays her and the film says "demo partner").
+- **Gemini**, heard only through the phones. Its real voice is the film's second narrator.
 
 ## Storyboard
 
-| # | Time | Picture | Sound / voice-over | On-screen text |
+| # | Time | Picture | Sound | Type on screen |
 |---|---|---|---|---|
-| 1 | 0:00 to 0:05 | Black. Two phone screens fade in side by side, each showing a big tag: B-12 on the left, B-21 on the right. | Two real voices, overlapping: "B-12." "B-21." Then silence. | Same pump. Two answers. |
-| 2 | 0:05 to 0:14 | Slow push in on the two tags. | VO: "On a plant floor, the wrong machine gets opened because two people heard two different things. Voice AI makes that faster. Not safer." | |
-| 3 | 0:14 to 0:20 | Parallax logo, then the line builds word by word. | VO: "Parallax is voice work orders where Gemini listens, and rules decide." | Gemini listens. Rules decide. |
-| 4 | 0:20 to 0:34 | Split screen: phone (Ravi, field) left, board right. Tap the mic. | Ravi speaks: "I'm at pump B-12." Gemini (real): "Got it, B one two." | Live. Gemini Live on Google Cloud. |
-| 5 | 0:34 to 0:50 | The demo partner card: Anjali walks, reads, "Tag says B-21." Board turns red. Zoom on the red hold. | Gemini (real): "Anjali read B two one but you said B one two, so the job is on hold until you agree." VO, short: "Two separate conversations. One shared record. The mismatch stops the job." | Held before anyone opens the pump |
-| 6 | 0:50 to 1:00 | Tap "Ask Anjali to look again". B-12. Ravi confirms by voice. Board goes green. | Gemini: "Both of you agree on B one two, the hold is cleared." | Cleared only when both agree |
-| 7 | 1:00 to 1:12 | Phone: Ravi says "Ruko! Ruko!" Instant red. Gemini answers in Hindi. Quick cut: Reply in set to Kannada, one Kannada answer. | Gemini (real, Hindi): "Theek hai, kaam rok diya gaya hai." VO: "Any worker can stop the job in their own language." | Stop in English, Hindi, Kannada, Tamil, Telugu |
-| 8 | 1:12 to 1:22 | /demo fast montage: wrong spare SK-21 blocked, stores read-back of SK-12, missing photo blocks submit. | VO: "The same rules block the wrong spare part and a job closed without proof." | Wrong part blocked. No proof, no close. |
-| 9 | 1:22 to 1:32 | Phone: "What did I say about the tag?" Gemini quotes the record. | Gemini: "You said, I'm at pump B one two." VO: "Every word is on the record, and Gemini quotes it instead of guessing." | Quotes, not guesses |
-| 10 | 1:32 to 1:44 | Gemini Enterprise web app: supervisor types "Why is WO-1042 held?" The Parallax agent answers using its tools. | VO: "Supervisors ask the same record from Gemini Enterprise, through an agent built with ADK." | Gemini Enterprise + ADK agent |
-| 11 | 1:44 to 1:53 | Quick proof strip: Cloud Run service, Agent Engine, test count, benchmark figure. | VO: "Deployed on Cloud Run. In our test of 48 tricky spoken turns, zero wrong writes reached the record." | 0 wrong writes in 48 trials (synthetic speech test) |
-| 12 | 1:53 to 2:00 | End card with the live link and a QR code. | Music out. VO: "Gemini proposes. Rules decide. People approve." | Try it: /try |
+| 1 | 0:00 to 0:06 | Macro shot, shallow focus: a tag on a pump reads **B-12**. The camera slides sideways; a second, identical pump comes into focus behind it: **B-21**. The parallax shift between them is the first image of the film. | Real pump hum. One clear voice off screen: "B-12." Another: "B-21." | Same job. Two pumps. |
+| 2 | 0:06 to 0:13 | Black. White text, one line at a time. | Hum cuts to silence. | A crew opened the wrong flange. A spark. A flash fire. / *Documented refinery case, India* |
+| 3 | 0:13 to 0:22 | Crafted model, dark studio: two phones float apart, each with its own sound ring. The rings travel to one slab, the work order. Between the rings and the slab sits a small gate of lines. | Low pulse starts. VO: "Two people. Two conversations. One record." | Gemini listens. Rules decide. |
+| 4 | 0:22 to 0:26 | The two phones slide together and overlap into the Parallax mark (two circles). Match cut: the mark becomes the two real phones in Ravi's and Anjali's hands. | Pulse resolves. | PARALLAX |
+| 5 | 0:26 to 0:40 | **One continuous take begins.** Split frame: Ravi's phone (left), the board on a laptop (right), small real-world inset of Ravi at the pump. Ravi holds his phone up to the tag. | Ravi: "I'm at pump B-12." Gemini (real): "Got it, B one two." | Top bar, always on: Real time · one take · nothing sped up |
+| 6 | 0:40 to 0:55 | Anjali, a few metres away at the other pump, reads her tag. The board turns red. Ravi's phone speaks. | Anjali: "Tag says B-21." Gemini to Ravi (real): "Anjali read B two one but you said B one two, so the job is on hold until you agree." **The score drops to silence at the hold.** | Held before anyone opens a pump |
+| 7 | 0:55 to 1:08 | Ravi walks over. Both phones point at the same tag. Anjali corrects herself. Board turns green. | Anjali: "Ruko, B-21 nahi, B-12 hai." Gemini: "Both of you agree on B one two, the hold is cleared." Score returns. | Cleared only when both agree |
+| 8 | 1:08 to 1:18 | Still the same take: Ravi starts work, something feels wrong, he says the stop word. Board flips red instantly; Gemini answers in Hindi. Cut to a quick Kannada and Telugu answer from the Reply in picker. | Ravi: "Ruko! Ruko!" Gemini: "Theek hai, kaam rok diya gaya hai." | Any worker. Any language. One word stops the job. |
+| 9 | 1:18 to 1:32 | Crafted model again: the green slab moves down a line of stations, like a part on a production line: stores (a wrong spare SK-21 bounces off the gate, SK-12 passes), evidence (a photo frame slots in), supervisor. | VO: "The same rules follow the job: the right part, real proof, then sign-off." | Wrong part blocked. No proof, no close. |
+| 10 | 1:32 to 1:44 | Real capture: Gemini Enterprise. The supervisor types "Why is WO-1042 held?" and the Parallax agent answers from the record, with its tool calls visible. | VO: "Supervisors ask the same record from Gemini Enterprise." | Gemini Enterprise · ADK agent · Agent Engine |
+| 11 | 1:44 to 1:50 | Proof wall, built from real numbers only, appearing one by one on the dark studio floor. | VO: "In 48 spoken trials, half of them with machinery noise, zero wrong writes reached the record." | 0 wrong writes in 48 trials · 237 tests · Cloud Run · Gemini Live |
+| 12 | 1:50 to 1:55 | The two circles of the mark slide together until they are one. | Pump hum returns, then silence. VO: "Gemini proposes. Rules decide. People approve." | Two views. One truth. · parallax link + QR |
+
+**Voice-over:** about 45 seconds in total, five short lines, in your own voice (you said synthetic voices sound too AI). The real people and Gemini carry the rest. Every spoken line gets a large centred caption, never small bottom-left text.
+
+## How it is made
+
+| Layer | How |
+|---|---|
+| Real site footage | A second phone or camera at 4K 60 fps, handheld but steady (gimbal if you have one). Golden hour or overcast light. Record the pump room's real sound for 2 minutes for the bed. |
+| The one take (shots 5 to 8) | Both phones mirrored to the laptop with scrcpy (with audio) and recorded in one OBS scene with the board, while the second camera films the people. Clap once at the start to sync. Do three full takes; keep the best one whole. |
+| Crafted model (shots 3, 4, 9, 11, 12) | Remotion, same pipeline as the Take Two film: deterministic 60 fps render, camera glides with no cuts, thin light lines, our blue (#2b6bff) as the only accent, red only for the hold and green only for cleared. |
+| Gemini Enterprise (shot 10) | Screen capture in the aibot Chrome profile, the only account that can open the app. |
+| Sound | Real ambience, one restrained score (licensed), the silence at the hold is the signature moment. No whooshes. |
+| Captions | English for every line; Hindi and Kannada lines subtitled. |
+| Cut-downs | A 15 second vertical cut (shots 1, 6, 7, 12) for X and LinkedIn previews. |
 
 ## Rules for the cut
 
-- Never fake a reply, a number or a screen. Keep real latency and real Gemini words. If Gemini words a line differently on the day, keep its real line and adjust the caption.
-- Say plainly that Anjali is a demo partner (the card says "Simulated"); the caption in shot 5 can read "Anjali: scripted demo checker".
-- Captions on screen for every spoken line, in English, including the Hindi and Kannada replies.
-- Check the benchmark figure in docs/evidence before quoting it, and call it a synthetic speech test.
-- First 5 seconds must work with the sound off: the two big tags carry the hook.
+- Never fake a reply, a number or a screen. If Gemini words a line differently on the day, keep its real words and change the caption.
+- The one take really is one take: no cuts inside shots 5 to 8 except the inset framing.
+- If the demo partner stands in for Anjali, the frame shows its "Simulated" label.
+- Quote the benchmark exactly as in docs/evidence/benchmark-2026-12-01.json and call it a synthetic speech test in the description.
+- No punch zooms, no zoom through the logo, no corner brackets, no stamps, no em dashes in any text.
 
 ## Take checklist
 
-- [ ] Phone: Do Not Disturb, brightness up, battery saver off, Chrome, site open on /try.
-- [ ] Laptop: notifications off, one browser window, zoom 100%, /board open.
-- [ ] scrcpy running with audio; OBS scene: phone left, board right, 1920 x 1080.
-- [ ] Start fresh on /try, then open the field page in a new tab (fresh scripted misread).
-- [ ] Headphones on the laptop so Gemini's voice does not echo into the phone mic.
-- [ ] One dry run of shots 4 to 7. Keep the take where every line lands.
+- [ ] Print the B-12 and B-21 tags from /labels; tape them to two similar pumps or pipes.
+- [ ] Phones: Do Not Disturb, brightness up, Chrome open on /try. Ravi joins as field, Anjali as checker.
+- [ ] Laptop: notifications off, /board open, scrcpy for both phones, OBS scene ready, headphones on.
+- [ ] Press Start fresh on /try before every take.
+- [ ] Dry run once, then three full takes.
