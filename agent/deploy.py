@@ -81,8 +81,8 @@ def deploy(args: argparse.Namespace) -> str:
             },
             min_instances=0,
             max_instances=1,
-            resource_limits={"cpu": "1", "memory": "1Gi"},
-            container_concurrency=1,
+            resource_limits={"cpu": "2", "memory": "2Gi"},  # 1Gi: workers OOM, engine returns 429
+            container_concurrency=4,
         )
     return remote.resource_name
 
