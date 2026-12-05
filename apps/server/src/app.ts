@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { Firestore } from '@google-cloud/firestore';
+import { randomUUID } from 'node:crypto';
 import { createSeed, metrics, mistakesStopped, replay, replayMatches, statusOf, type Actor, type CommandName, type WorkOrder } from '@parallax/core';
 import { agentActor, localAgentActor, issueSession, secretEqual, sessionSchema, Unauthorized, verifyGoogleIdToken, verifySession, type IdTokenVerifier } from './auth.js';
 import { OrderBus } from './bus.js';
@@ -94,7 +95,7 @@ export async function createApp(options: AppOptions) {
   app.post('/api/session', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async req => ({ token: issueSession(sessionSchema.parse(req.body), config, now()) }));
   // Liveness for Cloud Run probes and the DEPLOY runbook. No state, no auth, no data.
   app.get('/healthz', async () => ({ ok: true }));
-  app.get('/api/health', async () => ({ ok: true })); // Cloud Run reserves /healthz on run.app URLs
+  app.get('/api/health', async () => ({ ok: true, demo: { partner: config.demoPublicReset } })); // Cloud Run reserves /healthz on run.app URLs
   app.get('/api/orders', summaries);
   app.get('/api/orders/:id', getOrder);
   app.get('/api/orders/:id/transcript', async req => { webActor(req); await getOrder(req); return repo.listTranscript(idOf(req)); });
@@ -172,6 +173,28 @@ export async function createApp(options: AppOptions) {
     const inventory = await repo.getInventory();
     for (const order of await repo.listOrders()) bus.emit({ order, inventory });
     return { ok: true };
+  });
+  // Demo partner: a scripted checker (Anjali) for judges with one phone. Her actions go through the same executor and rules as a real checker.
+  // Off (404) unless DEMO_PUBLIC_RESET=1, only for WO-1042, only the two demo tags, 20 per minute per IP.
+  const DEMO_PARTNER_ORDER = 'WO-1042';
+  const partnerBody = z.strictObject({ action: z.enum(['read', 'confirm']), asset: z.enum(['B-12', 'B-21']).optional() });
+  const partnerActor: Actor = { role: 'checker', userId: 'demo-partner', displayName: 'Anjali (demo partner)', via: 'demo' };
+  app.post('/api/demo/partner', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    if (!config.demoPublicReset) return reply.code(404).send({ error: 'Not found.' });
+    const body = partnerBody.parse(req.body);
+    const order = await repo.getOrder(DEMO_PARTNER_ORDER);
+    if (!order) throw new OrderNotFound();
+    let command: CommandName; let args: Record<string, unknown>;
+    if (body.action === 'read') {
+      if (!body.asset) throw new z.ZodError([{ code: 'custom', path: ['asset'], message: 'Asset required.' }]);
+      command = 'observe'; args = { asset: body.asset, source: 'speech' };
+    } else {
+      const seen = order.observations.checker?.asset;
+      if (!seen) return reply.code(409).send({ error: 'Anjali has not read the tag yet.' });
+      command = 'confirm'; args = { asset: seen };
+    }
+    const response = await execute(DEMO_PARTNER_ORDER, command, args, { actor: partnerActor, now: new Date(now()).toISOString(), idempotencyKey: `demo-partner:${randomUUID()}`, expectedRevision: order.revision });
+    return { result: response.result, order: response.order };
   });
   app.post('/api/orders/:id/evidence', async (req, reply) => {
     const actor = webActor(req);

@@ -4,10 +4,10 @@ export interface PilotMetrics {
   holdsByCode: Partial<Record<HoldCode, number>>;
   falseHolds: number; wrongSpareBlocks: number; readbackMismatches: number; returnedJobs: number;
   toolCallLatencyMs: { p50: number | null; p95: number | null };
-  commandsByChannel: { live: number; web: number; enterprise: number; system: number };
+  commandsByChannel: { live: number; web: number; enterprise: number; system: number; demo: number };
 }
 function aggregate(events: AuditEvent[], times: number[]): PilotMetrics {
-  const m: PilotMetrics = { timeToConfirmMs: times.length ? times.reduce((a,b) => a+b,0) / times.length : null, holdsByCode: {}, falseHolds: 0, wrongSpareBlocks: 0, readbackMismatches: 0, returnedJobs: 0, toolCallLatencyMs: { p50: null, p95: null }, commandsByChannel: { live: 0, web: 0, enterprise: 0, system: 0 } };
+  const m: PilotMetrics = { timeToConfirmMs: times.length ? times.reduce((a,b) => a+b,0) / times.length : null, holdsByCode: {}, falseHolds: 0, wrongSpareBlocks: 0, readbackMismatches: 0, returnedJobs: 0, toolCallLatencyMs: { p50: null, p95: null }, commandsByChannel: { live: 0, web: 0, enterprise: 0, system: 0, demo: 0 } };
   const latency: number[] = [];
   for (const e of events) {
     m.commandsByChannel[e.actor.via]++;

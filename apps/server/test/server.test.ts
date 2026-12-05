@@ -164,6 +164,38 @@ describe('Fastify API with MemoryRepo', () => {
     expect(cooling.statusCode).toBe(429); expect(cooling.json().error).toMatch(/Try again in 20 seconds/); expect(cooling.headers['retry-after']).toBe('20');
     t += 25_000; const limited = await on.app.inject({ method: 'POST', url: '/api/demo/reset' }); expect(limited.statusCode).toBe(429); expect(limited.json().error).toMatch(/Too many requests/);
   });
+  describe('demo partner', () => {
+    const on = () => fixture({ config: { ...config, demoPublicReset: true } });
+    const partner = (f: Awaited<ReturnType<typeof on>>, payload: unknown) => f.app.inject({ method: 'POST', url: '/api/demo/partner', payload: payload as object });
+    const field = (f: Awaited<ReturnType<typeof on>>, payload: object) => f.app.inject({ method: 'POST', url: '/api/orders/WO-1042/commands', headers: f.headers('field'), payload });
+    it('is 404 unless DEMO_PUBLIC_RESET=1', async () => {
+      const off = await fixture(); expect((await partner(off, { action: 'read', asset: 'B-12' })).statusCode).toBe(404);
+    });
+    it('rejects anything but read or confirm, and any asset but B-12 or B-21', async () => {
+      const f = await on();
+      for (const bad of [{ action: 'read', asset: 'B-99' }, { action: 'read' }, { action: 'hold' }, { action: 'read', asset: 'B-12', order: 'WO-9' }, { action: 'read', asset: 'b-12' }]) expect((await partner(f, bad)).statusCode).toBe(400);
+    });
+    it('confirm before any reading is refused with 409', async () => {
+      const f = await on(); expect((await partner(f, { action: 'confirm' })).statusCode).toBe(409);
+    });
+    it('a misread against the field reading raises the ASSET_MISMATCH hold, audited as the demo partner', async () => {
+      const f = await on(); await field(f, { command: 'observe', args: { asset: 'B-12', source: 'scan' }, expectedRevision: 1, idempotencyKey: 'f1' });
+      const r = await partner(f, { action: 'read', asset: 'B-21' }); expect(r.statusCode).toBe(200);
+      const { order } = r.json(); expect(order.holds.map((h: { code: string }) => h.code)).toContain('ASSET_MISMATCH');
+      expect(order.observations.checker).toMatchObject({ asset: 'B-21', by: 'demo-partner' });
+      expect(order.audit.at(-1).actor).toMatchObject({ role: 'checker', via: 'demo' });
+    });
+    it('both confirmations after matching reads verify the order, and the rules still apply', async () => {
+      const f = await on(); const seen: string[] = []; f.bus.onOrderChange(c => { seen.push(c.order.audit.at(-1)!.command); });
+      await field(f, { command: 'observe', args: { asset: 'B-12', source: 'scan' }, expectedRevision: 1, idempotencyKey: 'f1' });
+      await partner(f, { action: 'read', asset: 'B-21' }); await partner(f, { action: 'read', asset: 'B-12' });
+      const rev = (await f.app.inject('/api/orders/WO-1042')).json().revision;
+      expect((await field(f, { command: 'confirm', args: { asset: 'B-12' }, expectedRevision: rev, idempotencyKey: 'f2' })).json().result.ok).toBe(true);
+      const c = await partner(f, { action: 'confirm' }); expect(c.json().result.ok).toBe(true);
+      const o = c.json().order; expect(o.confirmations).toEqual({ field: o.revision, checker: o.revision }); expect(o.holds).toEqual([]);
+      expect(seen).toEqual(['observe', 'observe', 'observe', 'confirm', 'confirm']);
+    });
+  });
   it('SSE emits order and inventory after a command and replay emits no duplicate event', async () => {
     const { app, bus, headers } = await fixture(); const subscribed = vi.spyOn(bus, 'onOrderChange'); await app.ready();
     const stream = app.inject({ method: 'GET', url: '/api/stream' });
@@ -280,7 +312,7 @@ describe('session header (Cloud Run)', () => {
   });
   it('serves /api/health because Cloud Run reserves /healthz', async () => {
     const { app } = await fixture();
-    expect((await app.inject({ url: '/api/health' })).json()).toEqual({ ok: true });
+    expect((await app.inject({ url: '/api/health' })).json()).toEqual({ ok: true, demo: { partner: false } });
   });
 });
 

@@ -97,7 +97,7 @@ export function Convergence({ o, compact }: { o: WorkOrder; compact?: boolean })
     <div className="conv-grid" style={{ height: H }} role="img" aria-label={`Field sees ${f ?? 'nothing'}, checker sees ${c ?? 'nothing'}, order expects ${e}`}>
       <div className="conv-readers">
         <div style={{ top: `calc(${(top / H) * 100}% - 15px)` }}><Lens who="Field" id={f} ok={fOk} conf={fConf} /></div>
-        <div style={{ top: `calc(${(bot / H) * 100}% - 15px)` }}><Lens who="Checker" id={c} ok={cOk} conf={cConf} /></div>
+        <div style={{ top: `calc(${(bot / H) * 100}% - 15px)` }}><Lens who="Checker" id={c} ok={cOk} conf={cConf} demo={o.observations.checker?.by === 'demo-partner'} /></div>
       </div>
       <svg className="conv" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height: H, width: '100%', minWidth: 0 }}>
         <path className="lane" vectorEffect="non-scaling-stroke" d={lane(top, target(f ? fOk : undefined, top))} stroke={col(f, fOk, fConf)} strokeDasharray={f ? undefined : '4 5'} />
@@ -115,12 +115,13 @@ export function Convergence({ o, compact }: { o: WorkOrder; compact?: boolean })
     </div>
   );
 }
-function Lens({ who, id, ok, conf }: { who: string; id?: string; ok: boolean; conf: boolean }) {
+function Lens({ who, id, ok, conf, demo }: { who: string; id?: string; ok: boolean; conf: boolean; demo?: boolean }) {
   return (
     <span className="row" style={{ gap: 6 }}>
       <span className="label" style={{ width: 62 }}>{who}</span>
       <Plate id={id} size="sm" state={id ? (ok ? (conf ? 'good' : undefined) : 'bad') : undefined} />
       {conf ? <SealCheck size={16} weight="fill" color="#17a05d" aria-label="confirmed" /> : null}
+      {demo ? <span className="chip" style={{ height: 18, fontSize: 10.5, padding: '0 6px' }}>demo partner</span> : null}
     </span>
   );
 }
@@ -131,7 +132,7 @@ export const CMD_ICON: Record<string, ReactNode> = {
   record_progress: <ClipboardText size={11} weight="bold" />, attach_evidence: <Scan size={11} weight="bold" />, submit_for_review: <PaperPlaneTilt size={11} weight="bold" />,
   return_job: <ArrowUUpLeft size={11} weight="bold" />, approve_closure: <ShieldCheck size={11} weight="bold" />, change_expected_asset: <Warning size={11} weight="bold" />, voice_check: <Ear size={11} weight="bold" />,
 };
-export const VIA_LABEL: Record<string, string> = { live: 'Gemini Live', web: 'Web', enterprise: 'Gemini Enterprise', system: 'System' };
+export const VIA_LABEL: Record<string, string> = { live: 'Gemini Live', web: 'Web', enterprise: 'Gemini Enterprise', system: 'System', demo: 'Demo partner' };
 export const ROLE_LABEL: Record<string, string> = { field: 'Field tech', checker: 'Checker', stores: 'Stores', supervisor: 'Supervisor' };
 
 export function describe(e: AuditEvent): string {

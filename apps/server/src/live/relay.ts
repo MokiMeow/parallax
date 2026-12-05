@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
 import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from '@google/genai';
-import { statusOf, type Actor, type Role, type WorkOrder } from '@parallax/core';
+import { isVerified, statusOf, type Actor, type Role, type WorkOrder } from '@parallax/core';
 import type { OrderBus, OrderChange } from '../bus.js';
 import type { CommandExecutor } from '../commands.js';
 import type { EvidenceStore } from '../evidence.js';
@@ -441,7 +441,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       s.seenRevision = change.order.revision;
       if (!s.gemini || !last) continue;
       const who = `${ROLE_LABEL[last.actor.role]} ${last.actor.displayName} via ${last.actor.via}`;
-      const relevant = revisionMoved || ['propose_spare', 'stores_confirm', 'stores_readback', 'return_job', 'approve_closure', 'hold', 'submit_for_review'].includes(last.command);
+      const relevant = revisionMoved || (last.command === 'confirm' && last.ok && isVerified(change.order)) || ['propose_spare', 'stores_confirm', 'stores_readback', 'return_job', 'approve_closure', 'hold', 'submit_for_review'].includes(last.command);
       if (!relevant) continue;
       s.gemini.sendClientContent({ turns: [{ role: 'user', parts: [{ text: `[Order update] ${who}: ${last.command} -> ${last.ok ? 'accepted' : 'rejected'} (${last.message}). Now: ${orderBrief(change.order)}` }] }], turnComplete: true });
     }

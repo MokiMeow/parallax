@@ -5,6 +5,7 @@ import { LivePanel, PhoneDock } from '../components/LivePanel';
 import { Conversation } from '../components/Conversation';
 import { Led } from '../components/instrument';
 import { Coach } from '../components/Coach';
+import { Partner } from '../components/Partner';
 import { DEMO_NAMES, isDemoRole, joinDemo, joinErrorText } from '../lib/demo';
 import { getOrder, loadSession, saveSession, sendCommand, subscribe, type Role } from '../lib/api';
 import { ShiftStart } from '../components/ShiftStart';
@@ -133,6 +134,7 @@ export function RoleView({ role }: { role: Role }) {
           </div>
           <div className="col" style={{ gap: 14 }}>
             {order ? <div className="desk-only"><Holds holds={order.holds} /></div> : null}
+            {role === 'field' ? <Partner order={order} onOrder={setOrder} /> : null}
             <Coach />
             <ShiftStart live={live} startLive={() => void live.start(video.current ?? undefined)} />
             <LivePanel live={live} onStart={() => void live.start(video.current ?? undefined)} hint={`Say which tag you are at, e.g. "Main B-12 pe hoon". Correct yourself any time.`} />

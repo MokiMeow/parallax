@@ -1,6 +1,6 @@
 export type Role = 'field' | 'checker' | 'stores' | 'supervisor';
 export type Source = 'speech' | 'camera' | 'speech+camera' | 'scan';
-export interface Actor { role: Role; userId: string; displayName: string; sessionId?: string; via: 'live' | 'web' | 'enterprise' | 'system' }
+export interface Actor { role: Role; userId: string; displayName: string; sessionId?: string; via: 'live' | 'web' | 'enterprise' | 'system' | 'demo' }
 export interface Observation { asset: string; source: Source; at: string; revision: number; by: string }
 export interface Note { kind: 'progress' | 'exception'; text: string; at: string; by: string; revision: number }
 export interface Evidence { uri: string; at: string; revision: number; by: string }

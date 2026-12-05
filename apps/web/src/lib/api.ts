@@ -109,3 +109,20 @@ export async function fetchHandoverSpeech(lang: Lang, text: string): Promise<str
   }
   return URL.createObjectURL(await r.blob());
 }
+
+/** Whether this server runs the scripted demo checker. Asked once per page load. */
+let partnerEnabled: Promise<boolean> | undefined;
+export function demoPartnerEnabled(): Promise<boolean> {
+  partnerEnabled ??= fetch('/api/health').then(r => (r.ok ? r.json() : null)).then((j: { demo?: { partner?: boolean } } | null) => j?.demo?.partner === true).catch(() => false);
+  return partnerEnabled;
+}
+export class PartnerError extends Error { constructor(message: string, readonly status: number) { super(message); } }
+/** POST /api/demo/partner. Anjali's action goes through the same rules as a real checker. */
+export async function partnerAct(body: { action: 'read'; asset: 'B-12' | 'B-21' } | { action: 'confirm' }): Promise<{ result: Result; order: WorkOrder }> {
+  const res = await fetch('/api/demo/partner', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const j = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new PartnerError(res.status === 429 ? 'Slow down a little.' : res.status === 404 ? 'The demo partner is not switched on here.' : j.error ?? `Request failed (${res.status})`, res.status);
+  }
+  return (await res.json()) as { result: Result; order: WorkOrder };
+}

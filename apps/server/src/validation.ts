@@ -19,7 +19,7 @@ const schemas = {
 export const envelopeSchema = z.strictObject({ command: z.string().min(1).max(100), args: z.record(z.string(), z.unknown()), expectedRevision: z.number().int().positive(), idempotencyKey: z.string().min(1).max(200) });
 export const orderIdSchema = z.string().regex(/^WO-\d{1,12}$/);
 export const contextSchema = z.strictObject({
-  actor: z.strictObject({ role: z.enum(['field', 'checker', 'stores', 'supervisor']), userId: z.string().min(1).max(200), displayName: z.string().min(1).max(100), sessionId: z.string().min(1).max(200).optional(), via: z.enum(['live', 'web', 'enterprise', 'system']) }),
+  actor: z.strictObject({ role: z.enum(['field', 'checker', 'stores', 'supervisor']), userId: z.string().min(1).max(200), displayName: z.string().min(1).max(100), sessionId: z.string().min(1).max(200).optional(), via: z.enum(['live', 'web', 'enterprise', 'system', 'demo']) }),
   now: z.iso.datetime({ offset: true }), idempotencyKey: z.string().min(1).max(200), expectedRevision: z.number().int().positive(),
   timing: z.strictObject({ speechEndMs: z.number().nonnegative().optional(), toolCallMs: z.number().nonnegative().optional(), latencyMs: z.number().nonnegative().optional() }).optional(),
 });

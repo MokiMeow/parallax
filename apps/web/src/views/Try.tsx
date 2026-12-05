@@ -82,7 +82,7 @@ export function Try() {
             <span className="try-n">1</span>
             <div className="try-ic"><Microphone size={20} weight="fill" /></div>
             <h2>Talk to it on this phone</h2>
-            <p className="muted">You join as {DEMO_NAMES.field}, the field technician. Tap the mic and say which pump you are at.</p>
+            <p className="muted">You join as {DEMO_NAMES.field}, the field technician. Tap the mic and say which pump you are at. {DEMO_NAMES.checker}, a demo checker, works the same job from her side.</p>
             <button className="btn accent lg try-cta" onClick={() => void join('field')}>Start as field technician <ArrowRight size={16} /></button>
           </section>
 
