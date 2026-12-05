@@ -10,6 +10,17 @@ Three textures, used in this order and never mixed inside a shot:
 2. **Crafted explainer**: an anatomy-style isometric model (Remotion), dark studio, thin lines of light. It shows what no camera can: two separate conversations meeting on one record, and a rules gate between Gemini and the record.
 3. **Real product**: unedited screen and phone captures, framed cleanly inside device frames, with a running timecode. Never redrawn, never sped up.
 
+## What the research showed (Dec 2026)
+
+| Source | What it does | What we take |
+|---|---|---|
+| Your Mohith Express film | A whole world (station, ticket, a book you board); hand-drawn, nothing looks like a screenshot | One world, one concept, crafted objects |
+| Your Take Two film notes | Liked: dark studio, isometric machine, camera glides with no cuts. Hated: punch zooms, stamps, brackets, light shabby screens, AI voices, whooshes | The rules for every frame |
+| Top 2026 launch on X (Claude Fable 5.2, 96K likes) | Cinematic real footage (climbers on a dune) cut with data drawn as art, archival grain | Real site footage plus the record drawn as a constellation |
+| abdinmotion's 2026 launch structure | Hook, just ask, agent at work, result, integrations, plug it in, anywhere | Our order: hook, just speak, Gemini at work, the catch, the record travels, Gemini Enterprise, try it |
+| Google Gemini's own recent video | Hundreds of real content tiles assemble into one big shape | Our end mark is built from the real words and checks of the take |
+| Google Project Astra vs the 2023 Gemini demo | "Single take, real time" after the edited demo was criticised | Our one-take bar on screen |
+
 ## Characters
 
 - **Ravi**, field technician (you).
@@ -30,8 +41,8 @@ Three textures, used in this order and never mixed inside a shot:
 | 8 | 1:08 to 1:18 | Still the same take: Ravi starts work, something feels wrong, he says the stop word. Board flips red instantly; Gemini answers in Hindi. Cut to a quick Kannada and Telugu answer from the Reply in picker. | Ravi: "Ruko! Ruko!" Gemini: "Theek hai, kaam rok diya gaya hai." | Any worker. Any language. One word stops the job. |
 | 9 | 1:18 to 1:32 | Crafted model again: the green slab moves down a line of stations, like a part on a production line: stores (a wrong spare SK-21 bounces off the gate, SK-12 passes), evidence (a photo frame slots in), supervisor. | VO: "The same rules follow the job: the right part, real proof, then sign-off." | Wrong part blocked. No proof, no close. |
 | 10 | 1:32 to 1:44 | Real capture: Gemini Enterprise. The supervisor types "Why is WO-1042 held?" and the Parallax agent answers from the record, with its tool calls visible. | VO: "Supervisors ask the same record from Gemini Enterprise." | Gemini Enterprise · ADK agent · Agent Engine |
-| 11 | 1:44 to 1:50 | Proof wall, built from real numbers only, appearing one by one on the dark studio floor. | VO: "In 48 spoken trials, half of them with machinery noise, zero wrong writes reached the record." | 0 wrong writes in 48 trials · 237 tests · Cloud Run · Gemini Live |
-| 12 | 1:50 to 1:55 | The two circles of the mark slide together until they are one. | Pump hum returns, then silence. VO: "Gemini proposes. Rules decide. People approve." | Two views. One truth. · parallax link + QR |
+| 11 | 1:44 to 1:50 | Every real line from the take (each spoken word, each check, the hold, the two confirmations) flies in as a small tile, Gemini-style, and the tiles assemble into the two circles of the mark. Real numbers appear beside it. | VO: "In 48 spoken trials, half of them with machinery noise, zero wrong writes reached the record." | 0 wrong writes in 48 trials · 237 tests · Cloud Run · Gemini Live |
+| 12 | 1:50 to 1:55 | The two tile-built circles slide together until they are one. | Pump hum returns, then silence. VO: "Gemini proposes. Rules decide. People approve." | Two views. One truth. · parallax link + QR |
 
 **Voice-over:** about 45 seconds in total, five short lines, in your own voice (you said synthetic voices sound too AI). The real people and Gemini carry the rest. Every spoken line gets a large centred caption, never small bottom-left text.
 
