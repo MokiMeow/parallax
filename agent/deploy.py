@@ -18,6 +18,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--region", default="us-central1")
     result.add_argument("--staging-bucket", required=True, help="Existing gs:// bucket")
     result.add_argument("--service-account", required=True, help="Existing runtime service account")
+    result.add_argument("--model-location", default="global", help="Gemini location")
     result.add_argument("--model", default=os.environ.get("PARALLAX_MODEL", "gemini-3.8-flash"))
     return result
 
