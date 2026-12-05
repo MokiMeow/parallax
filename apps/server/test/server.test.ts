@@ -283,3 +283,14 @@ describe('session header (Cloud Run)', () => {
     expect((await app.inject({ url: '/api/health' })).json()).toEqual({ ok: true });
   });
 });
+
+describe('content security policy', () => {
+  it('lets the page play the spoken handover from a blob: URL', async () => {
+    const { app } = await fixture();
+    const csp = String((await app.inject({ url: '/api/health' })).headers['content-security-policy']);
+    expect(csp).toMatch(/media-src 'self' blob:/);
+    expect(csp).toMatch(/img-src 'self' data: blob:/);
+    expect(csp).toMatch(/default-src 'self'/);
+    expect(csp).not.toMatch(/script-src[^;]*blob:/);
+  });
+});

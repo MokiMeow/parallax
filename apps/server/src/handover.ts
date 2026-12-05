@@ -119,7 +119,7 @@ export function audioToWav(audio: Buffer, mimeType?: string): Buffer {
 }
 export function createSpeechGenerator(client: ModelClient, model = process.env.TTS_MODEL ?? 'gemini-3.8-flash-tts', voice = process.env.TTS_VOICE ?? 'Kore', timeoutMs = 15000): SpeechGenerator {
   return { model, speak: (text, lang) => bounded(signal => firstAvailable(modelChain(model, process.env.TTS_FALLBACKS ?? 'gemini-3.8-flash-lite-tts'), async m => client.models.generateContent({ model: m,
-      contents: [{ role: 'user', parts: [{ text: `Read aloud in a clear, calm ${LANG_NAME[lang]} voice: ${text}` }] }],
+      contents: [{ role: 'user', parts: [{ text: `Read this shift handover aloud in ${LANG_NAME[lang]}, warmly and naturally, like a supervisor briefing a colleague at the start of a shift. Natural pace, short pauses between jobs, IDs spoken clearly: ${text}` }] }],
       config: { abortSignal: signal, httpOptions: { timeout: timeoutMs }, responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
     })).then(r => {
       const data = r.value.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data)?.inlineData;

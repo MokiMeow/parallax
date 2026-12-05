@@ -37,7 +37,9 @@ export async function createApp(options: AppOptions) {
     ? new FirestoreEvidenceIndex(new Firestore({ projectId: config.project, ignoreUndefinedProperties: true })) : new MemoryEvidenceIndex();
   const evidence = options.evidence ?? (config.evidenceBucket ? new CloudEvidenceStore(config.evidenceBucket, undefined, index) : new MemoryEvidenceStore(index));
   const execute = options.execute ?? createCommandExecutor(repo, bus, options.log ?? (line => { process.stdout.write(`${JSON.stringify(line)}\n`); }), evidence);
-  await app.register(helmet);
+  // Helmet's default CSP falls back to default-src 'self' for media, which blocks the blob: URL the
+  // spoken handover plays from ("no supported source" on the live site). Allow blob: for media and images only.
+  await app.register(helmet, { contentSecurityPolicy: { directives: { 'media-src': ["'self'", 'blob:'], 'img-src': ["'self'", 'data:', 'blob:'] } } });
   await app.register(rateLimit, { global: false });
   app.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: MAX_EVIDENCE_BYTES }, (_request, body, done) => done(null, body));
   app.setErrorHandler((error, _req, reply) => {
