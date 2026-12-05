@@ -110,12 +110,19 @@ export function pcmToWav(pcm: Buffer, sampleRate = 24000): Buffer {
   h.writeUInt32LE(sampleRate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36, 'ascii'); h.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([h, pcm]);
 }
+/** Vertex returns a finished WAV; the Gemini API returns raw PCM16 (mimeType audio/L16;rate=24000).
+ * Wrapping a WAV again gives a double header that phone browsers refuse ("no supported source"). */
+export function audioToWav(audio: Buffer, mimeType?: string): Buffer {
+  if (audio.subarray(0, 4).toString('ascii') === 'RIFF') return audio;
+  const rate = Number(/rate=(\d+)/.exec(mimeType ?? '')?.[1]) || 24000;
+  return pcmToWav(audio, rate);
+}
 export function createSpeechGenerator(client: ModelClient, model = process.env.TTS_MODEL ?? 'gemini-3.8-flash-tts', voice = process.env.TTS_VOICE ?? 'Kore', timeoutMs = 15000): SpeechGenerator {
   return { model, speak: (text, lang) => bounded(signal => firstAvailable(modelChain(model, process.env.TTS_FALLBACKS ?? 'gemini-3.8-flash-lite-tts'), async m => client.models.generateContent({ model: m,
       contents: [{ role: 'user', parts: [{ text: `Read aloud in a clear, calm ${LANG_NAME[lang]} voice: ${text}` }] }],
       config: { abortSignal: signal, httpOptions: { timeout: timeoutMs }, responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
     })).then(r => {
-      const b64 = r.value.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data)?.inlineData?.data;
-      return b64 ? pcmToWav(Buffer.from(b64, 'base64')) : undefined;
+      const data = r.value.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data)?.inlineData;
+      return data?.data ? audioToWav(Buffer.from(data.data, 'base64'), data.mimeType) : undefined;
     }), timeoutMs) };
 }

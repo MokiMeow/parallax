@@ -51,3 +51,23 @@ describe('tool mapping', () => {
   });
   it('rejects unknown tools', () => { expect(mapTool('approve_closure', {})).toBeUndefined(); });
 });
+
+import { stopLanguage } from '../src/live/relay.js';
+import { audioToWav, pcmToWav } from '../src/handover.js';
+describe('spoken stop language and handover audio', () => {
+  it('confirms a stop in the language of the stop word', () => {
+    expect(stopLanguage('roko')).toMatch(/Hindi/);
+    expect(stopLanguage('रुको')).toMatch(/Hindi/);
+    expect(stopLanguage('nillisi')).toBe('Kannada');
+    expect(stopLanguage('niruthu')).toBe('Tamil');
+    expect(stopLanguage('stop')).toMatch(/language the worker/);
+  });
+  it('passes a finished WAV through and wraps raw PCM once', () => {
+    const wav = pcmToWav(Buffer.alloc(480));
+    expect(audioToWav(wav)).toBe(wav);
+    const wrapped = audioToWav(Buffer.alloc(480), 'audio/L16;codec=pcm;rate=16000');
+    expect(wrapped.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(wrapped.readUInt32LE(24)).toBe(16000);
+    expect(wrapped.length).toBe(480 + 44);
+  });
+});

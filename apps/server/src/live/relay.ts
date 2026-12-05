@@ -96,6 +96,16 @@ function goAwayWaitMs(timeLeft: unknown): number {
   return m ? Math.round(Number(m[1]) * 1000) : GO_AWAY_DEFAULT_MS;
 }
 
+/** Which language to confirm a spoken stop in, from the stop word itself (ruko means Hindi, so reply in Hindi). */
+export function stopLanguage(word: string): string {
+  const w = word.toLowerCase();
+  if (/ruko|roko|रुको|रोको/.test(w)) return 'Hindi (or Hinglish)';
+  if (/nillisi|ನಿಲ್ಲಿಸಿ|ನಿಲ್ಲು/.test(w)) return 'Kannada';
+  if (/niru|நிறுத்து/.test(w)) return 'Tamil';
+  if (/nillu/.test(w)) return 'Kannada';
+  return 'the language the worker has been using';
+}
+
 export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => number; close: () => void } {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2_000_000 });
   const sessions = new Set<LiveSession>();
@@ -371,7 +381,7 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
     const r = await runCommand(s, 'voice_stop', { command: 'hold', args: { reason: `Stopped by voice (heard "${word}")` } }, `${s.id}:stop:${randomUUID()}`);
     deps.log({ severity: 'INFO', event: 'voice_stop', role: s.role, orderId: s.orderId, ok: r.ok });
     send(s, { t: 'stopped', ok: r.ok, word, message: r.message });
-    if (r.ok) s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: '[Order update] The worker said stop. Parallax put the job on hold. Tell them in one short sentence that it is on hold.' }] }], turnComplete: true });
+    if (r.ok) s.gemini?.sendClientContent({ turns: [{ role: 'user', parts: [{ text: `[Order update] The worker said "${word}". Parallax put the job on hold. Tell them in one short sentence that it is on hold, in ${stopLanguage(word)}.` }] }], turnComplete: true });
   }
 
   async function record(s: LiveSession, speaker: Utterance['speaker'], text: string, toolCallId?: string): Promise<void> {
