@@ -141,7 +141,7 @@ function PartnerCard({ order, onOrder }: { order: WorkOrder | undefined; onOrder
       {real ? (
         <div className="pt-real" role="status">A real checker joined, Anjali steps aside.</div>
       ) : mode === 'auto' ? (
-        showLookAgain ? <button type="button" className="btn primary pt-btn pt-wide" disabled={busy} onClick={lookAgain}><Eye size={16} />Ask Anjali to look again</button> : null
+        showLookAgain ? <button type="button" className="btn accent pt-btn pt-wide" disabled={busy} onClick={lookAgain}><Eye size={16} />Ask Anjali to look again</button> : null
       ) : (
         <div className="pt-actions">
           <button type="button" className="btn pt-btn" disabled={busy} onClick={() => manual('b12')}>Reads B-12</button>
