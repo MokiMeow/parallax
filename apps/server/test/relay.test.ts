@@ -151,3 +151,32 @@ it('records second-ear outcomes, interruptions, first reply and action latency t
   const proof = (await f.app.inject('/api/proof')).json(); expect(proof.live).toEqual(f.stats.snapshot());
   expect(JSON.stringify(proof)).not.toContain('transcript');
 });
+
+it('treats a "confirm" of a different tag than the person read as a corrected reading, never as a confirmation', async () => {
+  const f = await fixture();
+  await f.emit({ serverContent: { inputTranscription: { text: 'Tag says B-21.' } } });
+  expect((await f.call('report_observation', { asset_tag: 'B-21', seen_on_camera: false })).ok).toBe(true);
+  await f.emit({ serverContent: { turnComplete: true } });
+  // Takes 3, 7, 9 and 10 of the demo film: Gemini proposed confirm_asset for a spoken correction.
+  await f.emit({ serverContent: { inputTranscription: { text: 'Sorry, I read it wrong. Tag says B-12.' } } });
+  expect(await f.call('confirm_asset', { asset_tag: 'B-12' })).toMatchObject({ ok: true });
+  const order = (await f.repo.getOrder('WO-1042'))!;
+  expect(order.observations.field?.asset).toBe('B-12');
+  expect(order.confirmations.field).toBeUndefined();
+  expect(order.audit.at(-1)).toMatchObject({ command: 'observe', ok: true, args: { asset: 'B-12' } });
+  await vi.waitFor(() => expect(f.events).toContainEqual(expect.objectContaining({ t: 'tool', name: 'report_observation' })), { interval: 5 });
+});
+
+it('still runs an explicit confirm of the tag the person already read through the confirm rule', async () => {
+  const f = await fixture();
+  await f.emit({ serverContent: { inputTranscription: { text: 'I am at B-12.' } } });
+  expect((await f.call('report_observation', { asset_tag: 'B-12', seen_on_camera: false })).ok).toBe(true);
+  await f.emit({ serverContent: { turnComplete: true } });
+  await f.emit({ serverContent: { inputTranscription: { text: 'Haan, B-12 confirm.' } } });
+  const r = await f.call('confirm_asset', { asset_tag: 'B-12' });
+  const order = (await f.repo.getOrder('WO-1042'))!;
+  expect(order.audit.at(-1)).toMatchObject({ command: 'confirm' });
+  expect(order.observations.field?.asset).toBe('B-12');
+  // The checker has not read the tag yet, so the rule refuses: rerouting never bypasses the two-person check.
+  expect(r).toMatchObject({ ok: false, code: 'ASSET_MISMATCH' });
+});

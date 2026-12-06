@@ -342,8 +342,19 @@ export function attachLiveRelay(server: Server, deps: Deps): { sessions: () => n
       send(s, { t: 'tool', name, args, result: { ok: true, message: `Looked across ${result.count} order(s).`, say: result.say }, latencyMs });
       return result;
     }
-    const mapped = mapTool(name, args);
+    let mapped = mapTool(name, args);
     if (!mapped || !toolsFor(s.role).some(t => t.name === name)) return { ok: false, code: 'UNKNOWN_TOOL', say: 'That action is not available here.' };
+    // A "confirm" of a tag that differs from the person's own current reading is a new reading ("sorry, I read it
+    // wrong, it says B-12"), not a confirmation. Record it as one; the rules then decide, and confirming stays explicit.
+    if (mapped.command === 'confirm' && (s.role === 'field' || s.role === 'checker')) {
+      const order = await deps.repo.getOrder(s.orderId).catch(() => undefined);
+      const mine = order?.observations[s.role]?.asset;
+      if (order && mine !== mapped.args.asset) {
+        deps.log({ severity: 'INFO', event: 'confirm_as_reading', role: s.role, orderId: s.orderId, proposed: String(mapped.args.asset), previous: mine ?? 'none' });
+        name = 'report_observation';
+        mapped = mapTool(name, { asset_tag: mapped.args.asset, seen_on_camera: false })!;
+      }
+    }
     // Second ear: give the transcript a moment to catch up, then compare the model's ID with what was said.
     if (mapped.check) {
       if (!s.turnTranscript.trim()) await new Promise(r => setTimeout(r, 350));
