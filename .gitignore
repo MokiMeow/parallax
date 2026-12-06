@@ -13,3 +13,5 @@ coverage/
 .voice/
 .claude/worktrees/
 scripts/deploy/.state/
+!.env.example
+.vt/

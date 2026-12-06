@@ -1,6 +1,6 @@
 # Deploying Parallax to Google Cloud and Gemini Enterprise
 
-Runbook from zero to a working deployment. Nothing here has been run against a real project: it was written and dry-run on 4 Dec 2026 without billing. Treat "expected output" lines as what the docs say, and report any difference.
+Runbook from an empty Google Cloud project to the live deployment. It was used to deploy the public demo on 5 Dec 2026 (see [Live deployment](#live-deployment-5-dec-2026) at the end).
 
 Scripts live in `scripts/deploy/`. Each one prints commands only (`DRY_RUN=1`, the default). A real run needs `DRY_RUN=0` explicitly.
 
@@ -108,11 +108,10 @@ Rollback: `register.py --list`, then `register.py --delete AGENT_ID` (the regist
 
 | Keep | Skip or defer |
 |---|---|
-| Steps 10, 20, 30, 40 (Cloud Run + Firestore + Storage). All inside free tiers except Cloud Build time and model tokens. Satisfies P20, P21, P22, P23. | Step 50 and 60 until you have a Gemini Enterprise trial, and only run them once. |
+| Steps 10, 20, 30, 40 (Cloud Run + Firestore + Storage). All inside free tiers except Cloud Build time and model tokens. | Step 50 and 60 until you have a Gemini Enterprise trial, and only run them once. |
 | `LIVE_BACKEND=apikey` with a free-tier Gemini key if you want zero Vertex token spend (a separate key; billing is still needed for Cloud Run) | Min instances above 0 except while filming |
-| Supervisor demo via `adk web` locally (README "Run locally") as the video fallback, as `docs/submission/VIDEO.md` already allows | A second region, a load balancer, Memorystore, custom domain |
+| Supervisor demo via `adk web` locally ([agent/README.md](../agent/README.md)) if you have no Gemini Enterprise trial | A second region, a load balancer, Memorystore, custom domain |
 
-Do not claim P11 as verified or keep "Gemini Enterprise" in the LinkedIn stack line unless step 60 succeeded and the agent answered inside the app (the draft already says this).
 
 ## Estimated cost for a 2-day hackathon
 

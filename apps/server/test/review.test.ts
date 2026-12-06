@@ -25,7 +25,7 @@ async function fixture(evidence = new MemoryEvidenceStore() as Parameters<typeof
 }
 afterEach(async () => { for (const app of apps.splice(0)) await app.close(); });
 
-it('W3: forwarded client IPs have independent session rate limits', async () => {
+it('forwarded client IPs have independent session rate limits', async () => {
   const { app } = await fixture();
   const request = (ip: string) => app.inject({ method: 'POST', url: '/api/session', headers: { 'x-forwarded-for': ip }, payload: { role: 'field', displayName: 'Worker', crewCode: config.crewCode } });
   for (let i = 0; i < 30; i++) expect((await request('192.0.2.1')).statusCode).toBe(200);
@@ -33,7 +33,7 @@ it('W3: forwarded client IPs have independent session rate limits', async () => 
   expect((await request('192.0.2.2')).statusCode).toBe(200);
 });
 
-it('W3: server accepts 200 character forwarded identity and rejects 201', async () => {
+it('server accepts 200 character forwarded identity and rejects 201', async () => {
   const { app } = await fixture();
   for (const size of [200, 201]) {
     const response = await app.inject({ method: 'POST', url: '/api/agent/orders/WO-1042/commands', headers: { authorization: 'Bearer synthetic', 'x-parallax-user': 'u'.repeat(size) }, payload: { command: 'change_expected_asset', args: { asset: 'B-21', reason: 'correction' }, expectedRevision: 1, idempotencyKey: `identity-${size}` } });
@@ -42,7 +42,7 @@ it('W3: server accepts 200 character forwarded identity and rejects 201', async 
   }
 });
 
-it('W3: web rejects fabricated and cross-order evidence with audited idempotent rejections and no state change', async () => {
+it('web rejects fabricated and cross-order evidence with audited idempotent rejections and no state change', async () => {
   const { repo, upload, send } = await fixture(); const foreign = await upload('WO-1043'); const own = await upload();
   for (const uri of ['https://arbitrary.example.test/photo.jpg', '/api/evidence/fabricated', foreign.uri]) {
     const before = (await repo.getOrder('WO-1042'))!;
@@ -55,7 +55,7 @@ it('W3: web rejects fabricated and cross-order evidence with audited idempotent 
   expect((await send(own.uri)).json().result.ok).toBe(true);
 });
 
-it('W3: exported Live executor fails closed without provenance and accepts evidence from its configured store', async () => {
+it('exported Live executor fails closed without provenance and accepts evidence from its configured store', async () => {
   const { repo, evidence, upload } = await fixture(); const own = await upload();
   configureCommands(repo);
   const rejected = await executeCommand('WO-1042', 'attach_evidence', { kind: 'completion_photo', uri: 'gs://fabricated/photo' }, ctx);
@@ -65,7 +65,7 @@ it('W3: exported Live executor fails closed without provenance and accepts evide
   expect(accepted.result.ok).toBe(true); expect(accepted.order.evidence.completionPhoto?.uri).toBe(own.uri);
 });
 
-it('W3: authenticated agent evidence viewing returns memory URLs for both kinds', async () => {
+it('authenticated agent evidence viewing returns memory URLs for both kinds', async () => {
   const { app, upload, repo } = await fixture(); const { uri } = await upload();
   await repo.execute('WO-1042', { command: 'attach_evidence', args: { kind: 'completion_photo', uri } }, ctx);
   await repo.execute('WO-1042', { command: 'attach_evidence', args: { kind: 'part_tag', uri, read: 'SK-12' } }, { ...ctx, idempotencyKey: 'tag' });
@@ -80,7 +80,7 @@ it('W3: authenticated agent evidence viewing returns memory URLs for both kinds'
   }
 });
 
-it('W3: agent Cloud evidence viewing renews a 15 minute URL without signing arbitrary URIs', async () => {
+it('agent Cloud evidence viewing renews a 15 minute URL without signing arbitrary URIs', async () => {
   const save = vi.fn(async () => undefined); const getSignedUrl = vi.fn(async () => ['https://storage.example.test/signed']);
   const file = vi.fn(() => ({ save, getSignedUrl })); const bucket = vi.fn(() => ({ file }));
   const evidence = new CloudEvidenceStore('synthetic-bucket', { bucket } as unknown as ConstructorParameters<typeof CloudEvidenceStore>[1]);

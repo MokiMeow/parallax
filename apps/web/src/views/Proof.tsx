@@ -3,7 +3,7 @@ import { ArrowRight } from '@phosphor-icons/react';
 import { Brand } from '../components/ui';
 import { DotNum, Led, Seg } from '../components/instrument';
 
-/** Measured numbers from the server (W4 /api/proof). Absent until a voice session has run on this server. */
+/** Measured numbers from the server (/api/proof). Absent until a voice session has run on this server. */
 interface Proof {
   live?: { replyMs?: Stat; actionMs?: Stat; heard?: Record<string, number>; camera?: Record<string, number>; interruptions?: number; sessions?: number };
   benchmark?: { sha256?: string };

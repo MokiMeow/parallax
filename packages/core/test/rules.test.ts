@@ -24,7 +24,7 @@ function harness(id = 'WO-1042') {
 }
 function freeze(value: unknown): void { if (value && typeof value === 'object') { Object.freeze(value); Object.values(value).forEach(freeze); } }
 
-describe('W3 review regressions', () => {
+describe('review regressions', () => {
   it('same expected asset is a DUPLICATE preserving revision and all operational state', () => {
     const h = harness(); h.reserve(); h.evidence(); const before = structuredClone(h.state);
     expect(h.step('change_expected_asset', { asset: 'B-12', reason: 'same asset' }, 'supervisor')).toMatchObject({ ok: true, code: 'DUPLICATE' });

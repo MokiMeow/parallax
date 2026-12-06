@@ -49,7 +49,7 @@ class TransactionDb {
 const ctx: Context = { actor: { role: 'field', userId: 'synthetic-worker', displayName: 'Worker', via: 'web' }, now: '2026-12-04T00:00:00Z', idempotencyKey: 'transaction-key', expectedRevision: 1 };
 
 describe('FirestoreRepo transaction contract', () => {
-  it('W3: unknown evidence rejection is atomic, retry safe, audited and replayed without writes', async () => {
+  it('unknown evidence rejection is atomic, retry safe, audited and replayed without writes', async () => {
     const db = new TransactionDb(); const repo = new FirestoreRepo(db.asFirestore()); await repo.initialize(ctx.now);
     const before = structuredClone(db.data.get('orders/WO-1042')); const inventory = structuredClone(db.data.get('inventory/SK-12'));
     const bus = new OrderBus(); let events = 0; bus.onOrderChange(() => { events++; });
@@ -65,7 +65,7 @@ describe('FirestoreRepo transaction contract', () => {
     await expect(execute('WO-1042', 'attach_evidence', { kind: 'completion_photo', uri: 'gs://invented/photo' }, { ...ctx, idempotencyKey: 'failure' })).rejects.toThrow('Synthetic write failure');
     expect([...db.data]).toEqual(snapshot); expect(events).toBe(1);
   });
-  it('W3: Firestore evidence index persists exact metadata across Cloud store instances', async () => {
+  it('Firestore evidence index persists exact metadata across Cloud store instances', async () => {
     const db = new TransactionDb();
     const storage = { bucket: () => ({ file: () => ({ save: async () => undefined, getSignedUrl: async () => ['https://storage.example.test/signed'] }) }) } as unknown as ConstructorParameters<typeof CloudEvidenceStore>[1];
     const first = new CloudEvidenceStore('bucket', storage, new FirestoreEvidenceIndex(db.asFirestore()));
@@ -77,14 +77,14 @@ describe('FirestoreRepo transaction contract', () => {
     expect(await second.readUrl('WO-1042', location.uri, Date.parse(ctx.now))).toBe(location.url);
     expect(await second.owns('WO-1042', 'gs://bucket/evidence/WO-1042/fabricated.jpg')).toBe(false);
   });
-  it('W3: Memory evidence records order, URI, ID and creation time and fails closed if indexing fails', async () => {
+  it('Memory evidence records order, URI, ID and creation time and fails closed if indexing fails', async () => {
     const records: unknown[] = []; const index = { record: async (value: unknown) => { records.push(value); }, find: async () => undefined };
     const store = new MemoryEvidenceStore(index); const location = await store.put('WO-1042', Buffer.from([255,216,255,217]), Date.parse(ctx.now));
     expect(records).toEqual([{ orderId: 'WO-1042', uri: location.uri, id: location.uri.split('/').at(-1), createdAt: new Date(ctx.now).toISOString() }]);
     const failed = new MemoryEvidenceStore({ ...index, record: async () => { throw new Error('Index unavailable'); } });
     await expect(failed.put('WO-1042', Buffer.from([255,216,255,217]), Date.parse(ctx.now))).rejects.toThrow('Index unavailable');
   });
-  it('W3: correcting expected asset reads its target kit and unknown path-like SKU never becomes a document path', async () => {
+  it('correcting expected asset reads its target kit and unknown path-like SKU never becomes a document path', async () => {
     const db = new TransactionDb(); const repo = new FirestoreRepo(db.asFirestore()); await repo.initialize(ctx.now);
     const changed = await repo.execute('WO-1042', { command: 'change_expected_asset', args: { asset: 'B-21', reason: 'correct reference' } }, { ...ctx, actor: { ...ctx.actor, role: 'supervisor' } });
     expect(changed.result.ok).toBe(true); expect(changed.order.approvedSku).toBe('SK-21');
@@ -92,7 +92,7 @@ describe('FirestoreRepo transaction contract', () => {
     const result = await repo.execute('WO-1043', { command: 'propose_spare', args: { sku: 'nested/collection/doc' } }, { ...ctx, idempotencyKey: 'unknown-path' });
     expect(result.result.code).toBe('UNKNOWN_SPARE');
   });
-  it('W3: reads only approved, reserved and argument SKUs, never the inventory collection', async () => {
+  it('reads only approved, reserved and argument SKUs, never the inventory collection', async () => {
     const db = new TransactionDb(); const repo = new FirestoreRepo(db.asFirestore()); await repo.initialize(ctx.now);
     const seed = createSeed(); const order = seed.orders[0]!;
     order.reservation = { sku: 'SK-21', qty: 1, state: 'proposed', proposedBy: 'f', proposedAt: ctx.now, proposedRevision: 1 };
@@ -100,7 +100,7 @@ describe('FirestoreRepo transaction contract', () => {
     await repo.execute('WO-1042', { command: 'propose_spare', args: { sku: 'SK-31' } }, ctx);
     expect(db.transactions.at(-1)!.reads.filter(p => p.startsWith('inventory'))).toEqual(['inventory/SK-12', 'inventory/SK-21', 'inventory/SK-31']);
   });
-  it('W3: idempotency stores compact receipts and replay returns the current order without writes', async () => {
+  it('idempotency stores compact receipts and replay returns the current order without writes', async () => {
     const db = new TransactionDb(); const repo = new FirestoreRepo(db.asFirestore()); await repo.initialize(ctx.now);
     const first = await repo.execute('WO-1042', { command: 'observe', args: { asset: 'B-12', source: 'scan' } }, ctx);
     const idemPath = db.transactions.at(-1)!.writes.find(p => p.startsWith('idempotency/'))!;

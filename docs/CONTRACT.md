@@ -171,7 +171,7 @@ Per order and overall: time from first observation to both confirmations; holds 
 expected asset (counted as false holds when both original observations already matched); wrong-spare blocks; readback mismatches;
 returned jobs; tool-call latency p50/p95 (from audit `timing.latencyMs`); commands by channel (live/web/enterprise).
 
-## W3 review clarifications
+## Review clarifications
 
 - The server command executor checks `attach_evidence` provenance for web and Live calls. A URI must belong to an upload for that order. Unknown or cross-order evidence returns `ok:false`, code `EVIDENCE_UNKNOWN`, and changes only the audit. The rejection and its idempotency result commit together. Pure core rules do not perform storage checks.
 - Every stored image has an evidence index record `{orderId, uri, id, createdAt}`. Memory uses a map; `REPO=firestore` stores records in the `evidence` collection. Cloud uploads save the object before recording provenance and returning a URL. An index failure cannot authorize attachment.
@@ -183,7 +183,7 @@ returned jobs; tool-call latency p50/p95 (from audit `timing.latencyMs`); comman
 - Firestore command transactions read individual inventory documents for the approved SKU, reservation SKU and argument SKU. Asset correction also reads the target asset's approved kit from the fixed catalogue. Unknown path-like SKU arguments never become document paths. Inventory in a command execution or stream event contains those selected documents; `GET /api/inventory` remains the full inventory snapshot.
 - Firestore idempotency documents contain only `{result, revision, orderId, createdAt}`. Replay returns the stored result with a freshly read current order and performs no writes or extra audit event. All transaction reads precede writes, including on retries.
 
-## W4 backend features
+## Gemini features
 
 - Live part-tag capture independently reads the captured JPEG through a `TagReader`
   before uploading or attaching it. The reader shares the relay's configured GenAI

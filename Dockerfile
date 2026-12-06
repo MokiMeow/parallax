@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/core/package.json packages/core/package.json
 COPY apps/server/package.json apps/server/package.json
-# Include the web workspace once its owner supplies it, without requiring it for W1.
+# Copy every workspace so npm ci resolves the whole monorepo.
 COPY apps/ apps/
 RUN npm ci --ignore-scripts
 COPY packages/core/ packages/core/
