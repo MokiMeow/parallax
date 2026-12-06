@@ -18,7 +18,7 @@ If they read the tag differently, the job holds until they agree. Every step is 
 [![Live demo](https://img.shields.io/badge/demo-live-2b6bff?style=flat-square)](https://parallax-live.vercel.app/try)
 [![Gemini Live API](https://img.shields.io/badge/Gemini-Live%20API-2b6bff?style=flat-square)](https://ai.google.dev/gemini-api/docs/live)
 [![Gemini Enterprise](https://img.shields.io/badge/Gemini-Enterprise-2b6bff?style=flat-square)](https://cloud.google.com/gemini-enterprise)
-[![Cloud Run](https://img.shields.io/badge/Google%20Cloud-Run%20·%20Firestore%20·%20Storage-0d1015?style=flat-square)](docs/DEPLOY.md)
+[![Google Cloud](https://img.shields.io/badge/Google%20Cloud-Cloud%20Run%2C%20Firestore%2C%20Storage-0d1015?style=flat-square)](docs/DEPLOY.md)
 [![Tests](https://img.shields.io/badge/tests-239%20TS%20%2B%2092%20Python-17a05d?style=flat-square)](#tests)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0d1015?style=flat-square)](LICENSE)
 
