@@ -1,0 +1,2 @@
+# Evidence files are hashed: keep their bytes exactly as committed on every OS.
+docs/evidence/** -text
